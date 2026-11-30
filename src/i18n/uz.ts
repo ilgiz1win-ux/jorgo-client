@@ -348,7 +348,7 @@ export const uz: Record<TKey, string> = {
   'msg.expressAsk': "Assalomu alaykum! Bishkekdan (Jorgo) bu yerga yetkazish qancha turadi: {v}?",
   'acc.email': 'Pochtangiz (Gmail)',
   'acc.sendCode': 'Kod yuborish',
-  'acc.codeSent': "{email} pochtasiga 6 xonali kod yuborildi. Kodni shu yerga yozing (kelmasa, «Spam» papkasini tekshiring).",
+  'acc.codeSent': "{email} pochtasiga kod yuborildi. Kodni shu yerga yozing (kelmasa, «Spam» papkasini tekshiring).",
   'acc.code': 'Kod',
   'acc.resend': 'Kodni qayta yuborish',
   'acc.signInUp': "Kirish yoki ro'yxatdan o'tish",

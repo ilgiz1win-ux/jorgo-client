@@ -173,7 +173,7 @@ export async function signUp(phoneInput: string, password: string, fullName: str
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-// Gmail (же башка почта) менен кирүү/катталуу: почтага 6 сандуу код барат
+// Gmail (же башка почта) менен кирүү/катталуу: почтага код барат (6–8 сан, Supabase'тин Email OTP Length жөндөөсү)
 export async function sendEmailCode(emailInput: string): Promise<AuthError | null> {
   const email = emailInput.trim().toLowerCase();
   if (!EMAIL_RE.test(email)) return 'invalidEmail';

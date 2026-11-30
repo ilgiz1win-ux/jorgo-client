@@ -5,7 +5,7 @@ import { useAccount } from '../../context/AccountContext';
 import { TKey, useT } from '../../i18n';
 import { Button } from '../ui';
 
-// Gmail (почта) менен кирүү: 1) почта → код жөнөтүү 2) 6 сандуу код → кирүү. Жаңы кардар ушундай катталат.
+// Gmail (почта) менен кирүү: 1) почта → код жөнөтүү 2) почтага келген код (Supabase'те 6–8 сан) → кирүү. Жаңы кардар ушундай катталат.
 export function EmailLogin({ onDone }: { onDone: () => void }) {
   const { t } = useT();
   const { sendEmailCode, verifyEmailCode } = useAccount();
@@ -59,7 +59,7 @@ export function EmailLogin({ onDone }: { onDone: () => void }) {
           <TextInput
             value={code}
             onChangeText={(v) => setCode(v.replace(/\D/g, '').slice(0, 8))}
-            placeholder="123456"
+            placeholder="12345678"
             placeholderTextColor={colors.muted}
             style={[styles.input, styles.code]}
             keyboardType="number-pad"
