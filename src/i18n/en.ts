@@ -647,4 +647,6 @@ export const en: Record<TKey, string> = {
   'acc.oldPhone': "Signed up earlier with a phone number? Sign in here",
   'acc.backEmail': "Sign in with a Gmail code",
   'acc.err.emailSend': "We couldn't send the code. Try again a bit later or message the shop.",
+  'acc.push': "Notifications",
+  'acc.pushCheck': "Check notifications",
 };

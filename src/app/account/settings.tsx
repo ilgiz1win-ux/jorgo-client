@@ -8,6 +8,7 @@ import { colors } from '../../config/theme';
 import { useAccount } from '../../context/AccountContext';
 import { useToast } from '../../context/ToastContext';
 import { LANGS, useT } from '../../i18n';
+import { pushStatus, registerPush } from '../../lib/push';
 
 const LOGO = require('../../../assets/brand/logo.png');
 
@@ -27,6 +28,7 @@ export default function Settings() {
   const { profile, signOut, deleteAccount } = useAccount();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
+  const [push, setPush] = useState(pushStatus());
 
   const remove = async () => {
     if (!(await confirm(t('acc.deleteConfirm'), t('acc.yes'), t('acc.cancel')))) return;
@@ -57,6 +59,21 @@ export default function Settings() {
           );
         })}
       </MenuGroup>
+
+      {Platform.OS !== 'web' && (
+        <MenuGroup title={t('acc.push')}>
+          <MenuRow
+            first
+            icon="bell-ring-outline"
+            label={t('acc.pushCheck')}
+            onPress={async () => {
+              setPush('…');
+              setPush(await registerPush());
+            }}
+          />
+          {!!push && <Text selectable style={{ color: push.startsWith('ok') ? colors.success : colors.danger, fontSize: 13, paddingHorizontal: 16, paddingBottom: 12 }}>{push}</Text>}
+        </MenuGroup>
+      )}
 
       <MenuGroup title={t('acc.about')}>
         <MenuRow first icon="file-document-outline" label={t('acc.rentTerms')} onPress={() => router.push({ pathname: '/account/info', params: { type: 'terms' } })} />
