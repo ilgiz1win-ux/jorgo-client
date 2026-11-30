@@ -642,6 +642,6 @@ export const uz: Record<TKey, string> = {
   'w.more': "Yana ko'rsatish",
   'chat.greet': "Jorgo Eco Service'ga xush kelibsiz! 👋 Qanday savolingiz bor?",
   'rd.dailyPrice': "kunlik narx",
-  'rm.outcallPaused': "Vaqtincha ishlamaydi",
-  'rm.outcallOff': "Ustani chaqirish vaqtincha to'xtatildi. Velosipedni do'konimizga olib kelishingiz mumkin.",
+  'rm.outcallPaused': "Vaqtincha mavjud emas",
+  'rm.outcallOff': "Usta chaqirish vaqtincha mavjud emas",
 };

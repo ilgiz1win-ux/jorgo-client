@@ -5,7 +5,7 @@ import { colors, radius } from '../../config/theme';
 import { useContent } from '../../context/ContentContext';
 
 // Админ: выезд кызматын убактылуу өчүрүү / кайра күйгүзүү.
-// Өчүк кезде кардар выезд заказ бере албайт (колдонмодо жашырылат, сервер да кабыл албайт).
+// Өчүк кезде кардарга «Выезд временно недоступен» деп чыгат, выезд заказ бере албайт (сервер да кабыл албайт).
 export function OutcallSwitch() {
   const { outcall, saveOutcall } = useContent();
   const [draft, setNote] = useState<string | null>(null);
@@ -32,7 +32,7 @@ export function OutcallSwitch() {
         <MaterialCommunityIcons name={on ? 'car-side' : 'car-off'} size={24} color={on ? colors.success : colors.danger} />
         <View style={{ flex: 1 }}>
           <Text style={styles.h}>Выезд: {on ? 'иштеп жатат' : 'өчүрүлгөн'}</Text>
-          <Text style={styles.sub}>{on ? 'Кардарлар мастерди үйүнө чакыра алат.' : 'Кардарлар выезд заказ бере албайт. Точкага алып келүү иштей берет.'}</Text>
+          <Text style={styles.sub}>{on ? 'Кардарлар мастерди үйүнө чакыра алат.' : 'Кардарларга «Выезд временно недоступен» деп чыгат, выезд заказ бере албайт. Точкага алып келүү иштей берет.'}</Text>
         </View>
         <Switch
           value={on}

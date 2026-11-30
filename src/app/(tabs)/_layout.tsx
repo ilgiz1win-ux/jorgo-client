@@ -6,7 +6,6 @@ import { FloatingWhatsApp } from '../../components/FloatingWhatsApp';
 import { colors } from '../../config/theme';
 import { APP_VARIANT } from '../../config/variant';
 import { useCart } from '../../context/CartContext';
-import { useContent } from '../../context/ContentContext';
 import type { IconName } from '../../data/products';
 import { useIsMaster } from '../../hooks/useIsMaster';
 import { useMasterNewJobs } from '../../hooks/useMasterNewJobs';
@@ -20,8 +19,6 @@ export default function TabsLayout() {
   const { count } = useCart();
   const { t } = useT();
   const isMaster = useIsMaster();
-  // Админ выездди өчүрсө — таб «Оңдоо» болуп калат
-  const outcallOn = useContent().outcall.enabled;
   const newJobs = useMasterNewJobs(isMaster);
   // Ижара бөлүмү дүкөндөн өзүнчө: ал жерде дүкөндүн менюсу жана WhatsApp баскычы көрүнбөйт
   const path = usePathname();
@@ -45,7 +42,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="index" options={{ title: t('tab.home'), headerShown: false, tabBarIcon: icon('home') }} />
       <Tabs.Screen name="catalog" options={{ title: t('tab.catalog'), tabBarIcon: icon('view-grid') }} />
       <Tabs.Screen name="rent" options={{ title: t('tab.rent'), headerShown: false, tabBarStyle: { display: 'none' }, tabBarIcon: icon('bicycle-electric') }} />
-      <Tabs.Screen name="repair" options={{ title: outcallOn ? t('tab.outcall') : t('tab.repair'), tabBarIcon: icon(outcallOn ? 'car-side' : 'wrench') }} />
+      <Tabs.Screen name="repair" options={{ title: t('tab.outcall'), tabBarIcon: icon('car-side') }} />
       <Tabs.Screen
         name="cart"
         options={{
