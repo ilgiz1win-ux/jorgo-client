@@ -21,7 +21,7 @@ export function MasterCard({ m, selected, onPress, index, style }: { m: Master; 
       >
         <View style={styles.photo}>
           {m.photoUrl ? (
-            <Image source={{ uri: m.photoUrl }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+            <Image source={{ uri: m.photoUrl }} resizeMethod="resize" style={StyleSheet.absoluteFill} resizeMode="cover" />
           ) : (
             <MaterialCommunityIcons name="account-hard-hat" size={56} color={colors.primary} />
           )}

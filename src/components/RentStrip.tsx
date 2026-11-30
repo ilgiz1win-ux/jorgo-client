@@ -25,7 +25,7 @@ export function RentStrip({ bikes }: { bikes: RentalBike[] }) {
           >
             <View style={styles.photo}>
               {b.imageUrl ? (
-                <Image source={{ uri: b.imageUrl }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                <Image source={{ uri: b.imageUrl }} resizeMethod="resize" style={StyleSheet.absoluteFill} resizeMode="cover" />
               ) : (
                 <Image source={BIKE_IMAGE} style={{ width: '80%', aspectRatio: BIKE_RATIO }} resizeMode="contain" />
               )}

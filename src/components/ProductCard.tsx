@@ -15,7 +15,7 @@ export function ProductImage({ product, size = 64, height = 110 }: { product: Pr
   return (
     <View style={[styles.image, { height, backgroundColor: cat.color + '18' }]}>
       {photo || product.image ? (
-        <Image source={photo ? { uri: photo } : product.image!} style={styles.photo} resizeMode="cover" accessibilityLabel={product.name} />
+        <Image source={photo ? { uri: photo } : product.image!} resizeMethod="resize" style={styles.photo} resizeMode="cover" accessibilityLabel={product.name} />
       ) : (
         <MaterialCommunityIcons name={product.icon} size={size} color={cat.color} />
       )}

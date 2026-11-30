@@ -24,7 +24,7 @@ export function HeroBanner({ settings }: { settings: SiteSettings }) {
 
   if (settings.heroImageUrl) {
     return (
-      <ImageBackground source={{ uri: settings.heroImageUrl }} style={styles.hero} imageStyle={{ borderRadius: radius.lg }} resizeMode="cover">
+      <ImageBackground source={{ uri: settings.heroImageUrl }} resizeMethod="resize" style={styles.hero} imageStyle={{ borderRadius: radius.lg }} resizeMode="cover">
         {content}
       </ImageBackground>
     );
@@ -100,7 +100,7 @@ export function BeforeAfter({ title, beforeUrl, afterUrl }: { title: string; bef
   const { t } = useT();
   const half = (label: string, url?: string, highlight?: boolean) => (
     <View style={{ flex: 1 }}>
-      {url ? <Image source={{ uri: url }} style={styles.baImg} resizeMode="cover" /> : <View style={[styles.baImg, { backgroundColor: '#E5E9EC' }]} />}
+      {url ? <Image source={{ uri: url }} resizeMethod="resize" style={styles.baImg} resizeMode="cover" /> : <View style={[styles.baImg, { backgroundColor: '#E5E9EC' }]} />}
       <View style={[styles.baTag, highlight && { backgroundColor: colors.primary }]}>
         <Text style={styles.baTagText}>{label}</Text>
       </View>
