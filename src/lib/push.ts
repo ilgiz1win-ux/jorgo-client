@@ -13,10 +13,15 @@ if (Platform.OS !== 'web') {
 }
 
 let lastToken: string | null = null;
+// Акыркы катталуунун абалы (Жөндөөлөрдө көрүнөт): эмне үчүн билдирме келбей жатканын табуу үчүн
+let lastStatus = '';
+export const pushStatus = () => lastStatus;
+const errText = (e: unknown) => (e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String((e as { message: unknown }).message) : String(e));
 
 // Уруксат сурап, токенди серверге жазат. Кардар кирген соң кайра чакырылат — токен аккаунтка байланат.
-export async function registerPush(): Promise<void> {
-  if (Platform.OS === 'web' || !supabase) return;
+export async function registerPush(): Promise<string> {
+  if (Platform.OS === 'web') return (lastStatus = 'web: сайтта push жок');
+  if (!supabase) return (lastStatus = 'демо режим');
   try {
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync('default', {
@@ -27,11 +32,17 @@ export async function registerPush(): Promise<void> {
     }
     let perm = await Notifications.getPermissionsAsync();
     if (perm.status !== 'granted' && perm.canAskAgain) perm = await Notifications.requestPermissionsAsync();
-    if (perm.status !== 'granted') return;
+    if (perm.status !== 'granted') return (lastStatus = `уруксат жок (${perm.status})`);
+  } catch (e) {
+    return (lastStatus = `уруксат катасы: ${errText(e)}`);
+  }
+  try {
     const projectId = (Constants.expoConfig?.extra as { eas?: { projectId?: string } } | undefined)?.eas?.projectId;
     if (!lastToken) lastToken = (await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined)).data;
-    await supabase.rpc('register_push_token', { p_token: lastToken, p_platform: Platform.OS });
-  } catch {
-    // Firebase (FCM) жөндөлбөсө же интернет жок болсо — колдонмонун ичиндеги билдирмелер иштей берет
+  } catch (e) {
+    return (lastStatus = `токен катасы: ${errText(e)}`);
   }
+  const { error } = await supabase.rpc('register_push_token', { p_token: lastToken, p_platform: Platform.OS });
+  if (error) return (lastStatus = `сервер катасы: ${error.message}`);
+  return (lastStatus = `ok ✓ ${lastToken.slice(0, 26)}…`);
 }

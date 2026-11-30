@@ -672,6 +672,8 @@ export const ky = {
   'acc.oldPhone': "Мурда телефон номери менен катталгансызбы? Ушул жерден кириңиз",
   'acc.backEmail': "Gmail коду менен кирүү",
   'acc.err.emailSend': "Код жөнөтүлгөн жок. Бир аздан кийин кайра аракет кылыңыз же дүкөнгө жазыңыз.",
+  'acc.push': "Билдирмелер",
+  'acc.pushCheck': "Билдирмелерди текшерүү",
 };
 
 export type TKey = keyof typeof ky;

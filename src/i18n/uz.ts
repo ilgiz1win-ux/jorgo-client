@@ -647,4 +647,6 @@ export const uz: Record<TKey, string> = {
   'acc.oldPhone': "Avval telefon raqami bilan ro'yxatdan o'tganmisiz? Shu yerdan kiring",
   'acc.backEmail': "Gmail kodi bilan kirish",
   'acc.err.emailSend': "Kod yuborilmadi. Birozdan keyin qayta urinib ko'ring yoki do'konga yozing.",
+  'acc.push': "Bildirishnomalar",
+  'acc.pushCheck': "Bildirishnomalarni tekshirish",
 };
