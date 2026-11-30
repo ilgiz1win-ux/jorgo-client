@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { IMAGES_BUCKET } from '../config/backend';
 import { CategoryId, DEFAULT_PROMOS, IconName, Product, PRODUCTS, Promo } from '../data/products';
@@ -250,7 +251,31 @@ export function base64ToBytes(b64: string): Uint8Array {
 }
 
 // Тандалган сүрөттү жүктөйт жана анын шилтемесин кайтарат.
-export async function uploadImage(base64: string, mimeType = 'image/jpeg'): Promise<string> {
+// Вебде (админ панель) чоң сүрөттү 1280px'ке чейин кичирейтебиз: телефондо тез ачылат, баракча токтоп калбайт.
+const MAX_SIDE = 1280;
+async function shrinkOnWeb(base64: string, mimeType: string): Promise<{ base64: string; mimeType: string }> {
+  if (Platform.OS !== 'web' || typeof document === 'undefined' || mimeType.includes('gif') || mimeType.includes('svg')) return { base64, mimeType };
+  try {
+    const img = new window.Image();
+    img.src = `data:${mimeType};base64,${base64}`;
+    await img.decode();
+    const k = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+    const big = base64.length > 400_000;
+    if (k === 1 && !big) return { base64, mimeType };
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(img.naturalWidth * k);
+    canvas.height = Math.round(img.naturalHeight * k);
+    canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const outType = mimeType.includes('png') ? 'image/png' : 'image/jpeg';
+    const out = canvas.toDataURL(outType, 0.82).split(',')[1];
+    return out && out.length < base64.length ? { base64: out, mimeType: outType } : { base64, mimeType };
+  } catch {
+    return { base64, mimeType };
+  }
+}
+
+export async function uploadImage(rawBase64: string, rawMime = 'image/jpeg'): Promise<string> {
+  const { base64, mimeType } = await shrinkOnWeb(rawBase64, rawMime);
   if (!supabase) return `data:${mimeType};base64,${base64}`;
   const ext = mimeType.includes('png') ? 'png' : mimeType.includes('webp') ? 'webp' : 'jpg';
   const path = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;

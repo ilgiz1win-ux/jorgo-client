@@ -26,7 +26,7 @@ export function PromoBanner({ promo, style }: { promo: Pick<Promo, 'title' | 'te
 
   if (promo.imageUrl) {
     return (
-      <ImageBackground source={{ uri: promo.imageUrl }} style={[styles.box, style]} imageStyle={{ borderRadius: radius.lg }} resizeMode="cover">
+      <ImageBackground source={{ uri: promo.imageUrl }} resizeMethod="resize" style={[styles.box, style]} imageStyle={{ borderRadius: radius.lg }} resizeMode="cover">
         {content}
       </ImageBackground>
     );

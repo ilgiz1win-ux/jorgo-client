@@ -40,7 +40,8 @@ export default function Home() {
   const { settings, reviews, rentals, refreshContent, outcall } = useContent();
   // Дүкөндүн коңгуроосу: жалпы жаңылыктар гана
   const unread = useUnread(true, true, false);
-  const popular = products.filter((p) => p.popular);
+  // Башкы бетте 8 товар жетиштүү (калганы — каталогдо); көп сүрөт телефонду жайлатат
+  const popular = products.filter((p) => p.popular).slice(0, 8);
   const onSale = products.filter((p) => p.oldPrice && p.oldPrice > p.price);
   const activePromos = promos.filter((p) => p.active);
   const showSkeleton = loading && products.length === 0;

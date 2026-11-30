@@ -21,7 +21,7 @@ function RentBikeCard({ bike }: { bike: RentalBike }) {
     >
       <View style={styles.image}>
         {bike.imageUrl ? (
-          <Image source={{ uri: bike.imageUrl }} style={styles.photo} resizeMode="cover" />
+          <Image source={{ uri: bike.imageUrl }} resizeMethod="resize" style={styles.photo} resizeMode="cover" />
         ) : (
           <Image source={BIKE_IMAGE} style={{ width: '85%', aspectRatio: BIKE_RATIO }} resizeMode="contain" />
         )}
