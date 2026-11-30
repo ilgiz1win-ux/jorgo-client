@@ -644,4 +644,7 @@ export const uz: Record<TKey, string> = {
   'rd.dailyPrice': "kunlik narx",
   'rm.outcallPaused': "Vaqtincha mavjud emas",
   'rm.outcallOff': "Usta chaqirish vaqtincha mavjud emas",
+  'acc.oldPhone': "Avval telefon raqami bilan ro'yxatdan o'tganmisiz? Shu yerdan kiring",
+  'acc.backEmail': "Gmail kodi bilan kirish",
+  'acc.err.emailSend': "Kod yuborilmadi. Birozdan keyin qayta urinib ko'ring yoki do'konga yozing.",
 };

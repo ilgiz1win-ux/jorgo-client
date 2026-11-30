@@ -644,4 +644,7 @@ export const en: Record<TKey, string> = {
   'rd.dailyPrice': "the daily price",
   'rm.outcallPaused': "Temporarily unavailable",
   'rm.outcallOff': "Call-out is temporarily unavailable",
+  'acc.oldPhone': "Signed up earlier with a phone number? Sign in here",
+  'acc.backEmail': "Sign in with a Gmail code",
+  'acc.err.emailSend': "We couldn't send the code. Try again a bit later or message the shop.",
 };

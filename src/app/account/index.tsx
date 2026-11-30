@@ -29,8 +29,8 @@ export default function AccountMenu() {
       <View style={styles.user}>
         <Avatar name={profile?.fullName || (profile ? '' : t('acc.guest'))} size={64} />
         <View style={{ flex: 1, gap: 2 }}>
-          <Text style={styles.name}>{profile ? profile.fullName || profile.phone : t('acc.guest')}</Text>
-          <Text style={styles.phone}>{profile ? profile.phone : t('acc.guestSub')}</Text>
+          <Text style={styles.name}>{profile ? profile.fullName || profile.phone || profile.email : t('acc.guest')}</Text>
+          <Text style={styles.phone}>{profile ? [profile.phone, profile.email].filter(Boolean).join(' · ') : t('acc.guestSub')}</Text>
         </View>
       </View>
 

@@ -2,7 +2,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Button, Chip } from '../ui';
+import { Button } from '../ui';
 import { EmailLogin } from './EmailLogin';
 import { SHOP } from '../../config/shop';
 import { colors } from '../../config/theme';
@@ -12,12 +12,14 @@ import { openWhatsApp } from '../../lib/format';
 
 const LOGO = require('../../../assets/brand/logo.png');
 
-// Кирүү / катталуу: телефон номери + сырсөз
+// Кирүү / катталуу: негизги жол — Gmail'ге код; телефон + сырсөз мурунку аккаунттар үчүн гана калды
 // masterOnly: мастерлер үчүн кирүү — катталуу жок (аккаунтту админ гана түзөт)
 export function LoginForm({ onDone, subtitle, masterOnly }: { onDone: () => void; subtitle?: string; masterOnly?: boolean }) {
   const { t } = useT();
   const { signIn, signUp } = useAccount();
   const [mode, setMode] = useState<'in' | 'up'>('in');
+  // Почта менен кирүү күйүк болсо, телефон менен жаңы каттоо жок (эски аккаунттар кире берет)
+  const emailMain = !masterOnly && SHOP.authMethods[0] === 'email';
   // Негизги жол — почта (Gmail) коду; телефон + сырсөз да калды
   const [method, setMethod] = useState<'email' | 'phone'>(masterOnly ? 'phone' : (SHOP.authMethods[0] ?? 'phone'));
   const [phone, setPhone] = useState('');
@@ -51,14 +53,23 @@ export function LoginForm({ onDone, subtitle, masterOnly }: { onDone: () => void
 
         <View style={styles.card}>
           <Text style={styles.title}>{masterOnly ? t('mp.login') : method === 'email' ? t('acc.signInUp') : mode === 'in' ? t('acc.signIn') : t('acc.signUp')}</Text>
-          {SHOP.authMethods.length > 1 && !masterOnly && (
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Chip label={`✉️ ${t('acc.byEmail')}`} active={method === 'email'} onPress={() => setMethod('email')} />
-              <Chip label={`📱 ${t('acc.byPhone')}`} active={method === 'phone'} onPress={() => setMethod('phone')} />
-            </View>
-          )}
           {method === 'email' ? (
-            <EmailLogin onDone={onDone} />
+            <>
+              <EmailLogin onDone={onDone} />
+              {SHOP.authMethods.includes('phone') && (
+                <Pressable
+                  onPress={() => {
+                    setMethod('phone');
+                    setMode('in');
+                    setError(null);
+                  }}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.forgot}>{t('acc.oldPhone')}</Text>
+                </Pressable>
+              )}
+            </>
           ) : (
             <>
 
@@ -119,7 +130,18 @@ export function LoginForm({ onDone, subtitle, masterOnly }: { onDone: () => void
             <Button title={mode === 'in' ? t('acc.signIn') : t('acc.signUp')} icon={mode === 'in' ? 'login' : 'account-plus'} disabled={!valid} onPress={submit} style={styles.pill} />
           )}
 
-          {!masterOnly && (
+          {emailMain && (
+            <Button
+              title={`✉️ ${t('acc.backEmail')}`}
+              variant="outline"
+              onPress={() => {
+                setMethod('email');
+                setError(null);
+              }}
+              style={styles.pill}
+            />
+          )}
+          {!masterOnly && !emailMain && (
             <>
           <View style={styles.or}>
             <View style={styles.line} />

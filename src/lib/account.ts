@@ -119,13 +119,14 @@ export const emptyProfile = (id: string, phone = ''): Profile => ({
   verified: false,
 });
 
-export type AuthError = 'invalidPhone' | 'shortPassword' | 'wrongLogin' | 'exists' | 'signupClosed' | 'network' | 'unknown' | 'invalidEmail' | 'badCode' | 'tooMany';
+export type AuthError = 'invalidPhone' | 'shortPassword' | 'wrongLogin' | 'exists' | 'signupClosed' | 'network' | 'unknown' | 'invalidEmail' | 'badCode' | 'tooMany' | 'emailSend';
 
 function mapError(message: string): AuthError {
   const m = message.toLowerCase();
   if (m.includes('invalid login')) return 'wrongLogin';
   if (m.includes('already registered') || m.includes('already exists')) return 'exists';
   if (m.includes('signups not allowed') || m.includes('signup is disabled') || m.includes('not allowed')) return 'signupClosed';
+  if (m.includes('sending') || m.includes('smtp') || m.includes('email address not authorized')) return 'emailSend';
   if (m.includes('fetch') || m.includes('network')) return 'network';
   if (m.includes('expired') || m.includes('invalid') && m.includes('token') || m.includes('otp')) return 'badCode';
   if (m.includes('rate') || m.includes('too many') || m.includes('seconds')) return 'tooMany';
