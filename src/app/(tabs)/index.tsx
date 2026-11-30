@@ -91,14 +91,20 @@ export default function Home() {
           </View>
           <View style={[styles.side, { flexDirection: 'column', alignItems: 'flex-end', zIndex: 20 }]}>
             <LangSwitch />
-            <Pressable style={styles.iconBtn} onPress={() => router.push('/chat')} hitSlop={6} accessibilityRole="button" accessibilityLabel={t('chat.admin')}>
-              <MaterialCommunityIcons name="chat-processing-outline" size={23} color="#7C3AED" />
-              {chatUnread > 0 && (
-                <View style={styles.bellBadge}>
-                  <Text style={styles.bellBadgeText}>{chatUnread > 9 ? '9+' : chatUnread}</Text>
-                </View>
-              )}
-            </Pressable>
+            <View style={{ flexDirection: 'row', gap: 6 }}>
+              <Pressable style={styles.iconBtn} onPress={() => router.push('/chat')} hitSlop={6} accessibilityRole="button" accessibilityLabel={t('chat.admin')}>
+                <MaterialCommunityIcons name="chat-processing-outline" size={23} color="#7C3AED" />
+                {chatUnread > 0 && (
+                  <View style={styles.bellBadge}>
+                    <Text style={styles.bellBadgeText}>{chatUnread > 9 ? '9+' : chatUnread}</Text>
+                  </View>
+                )}
+              </Pressable>
+              {/* Меню (аккаунт, баланс, ижараларым, жөндөөлөр) — башкы беттен бир басуу менен */}
+              <Pressable style={[styles.iconBtn, { backgroundColor: colors.primary }]} onPress={() => router.push('/account')} hitSlop={6} accessibilityRole="button" accessibilityLabel={t('acc.menu')}>
+                <MaterialCommunityIcons name="account-circle-outline" size={24} color="#fff" />
+              </Pressable>
+            </View>
           </View>
         </View>
       </View>
