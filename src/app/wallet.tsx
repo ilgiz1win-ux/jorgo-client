@@ -46,7 +46,9 @@ function Wallet() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [b, c, x, tp] = await Promise.all([myBalance(), getWalletSettings(), fetchTx(), fetchTopups({ userId: profile?.id, limit: 10 })]);
+      // Өзүнүн гана тарыхы: админ аккаунту менен киргенде да башка кардарлардыкы аралашпасын
+      const me = profile?.id;
+      const [b, c, x, tp] = await Promise.all([myBalance(), getWalletSettings(), me ? fetchTx(me) : Promise.resolve([]), me ? fetchTopups({ userId: me, limit: 10 }) : Promise.resolve([])]);
       setBalance(b);
       setCfg(c);
       setTx(x);
@@ -173,7 +175,7 @@ function Wallet() {
             disabled={moreBusy}
             onPress={async () => {
               setMoreBusy(true);
-              const more = await fetchTopups({ userId: profile?.id, before: tops[tops.length - 1]?.createdAt, limit: 20 }).catch(() => []);
+              const more = !profile ? [] : await fetchTopups({ userId: profile.id, before: tops[tops.length - 1]?.createdAt, limit: 20 }).catch(() => []);
               setTops((l) => [...l, ...more]);
               setTopMore(more.length >= 20);
               setMoreBusy(false);
@@ -204,7 +206,7 @@ function Wallet() {
             disabled={moreBusy}
             onPress={async () => {
               setMoreBusy(true);
-              const more = await fetchTx(undefined, tx[tx.length - 1]?.createdAt).catch(() => []);
+              const more = !profile ? [] : await fetchTx(profile.id, tx[tx.length - 1]?.createdAt).catch(() => []);
               setTx((l) => [...l, ...more]);
               setTxMore(more.length >= PAGE);
               setMoreBusy(false);
