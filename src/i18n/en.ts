@@ -642,4 +642,6 @@ export const en: Record<TKey, string> = {
   'w.more': "Show more",
   'chat.greet': "Welcome to Jorgo Eco Service! 👋 What is your question?",
   'rd.dailyPrice': "the daily price",
+  'rm.outcallPaused': "Temporarily unavailable",
+  'rm.outcallOff': "Mechanic call-outs are paused for now. You can bring your bike to our shop.",
 };

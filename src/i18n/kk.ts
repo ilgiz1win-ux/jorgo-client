@@ -642,4 +642,6 @@ export const kk: Record<TKey, string> = {
   'w.more': "Тағы көрсету",
   'chat.greet': "Jorgo Eco Service'ке қош келдіңіз! 👋 Қандай сұрағыңыз бар?",
   'rd.dailyPrice': "күндік бағасы",
+  'rm.outcallPaused': "Уақытша жұмыс істемейді",
+  'rm.outcallOff': "Шеберді шақыру уақытша тоқтатылды. Велосипедті біздің нүктеге әкелуіңізге болады.",
 };

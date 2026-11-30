@@ -37,7 +37,8 @@ export default function Home() {
   const insets = useSafeAreaInsets();
   const { t } = useT();
   const { products, promos, loading, refresh } = useCatalog();
-  const { settings, reviews, rentals, refreshContent } = useContent();
+  const { settings, reviews, rentals, refreshContent, outcall } = useContent();
+  const tiles = HOME_TILES.filter((x) => x.key !== 'outcall' || outcall.enabled);
   // Дүкөндүн коңгуроосу: жалпы жаңылыктар гана
   const unread = useUnread(true, true, false);
   const popular = products.filter((p) => p.popular);
@@ -112,7 +113,7 @@ export default function Home() {
 
         <SectionTitle>{t('home.categories')}</SectionTitle>
         <View style={styles.cats}>
-          {HOME_TILES.map((c) => (
+          {tiles.map((c) => (
             <Pressable key={c.key} style={styles.cat} onPress={() => router.push(c.href as never)} accessibilityRole="button">
               <View style={[styles.catIcon, { backgroundColor: c.color + '1A' }]}>
                 <MaterialCommunityIcons name={c.icon} size={28} color={c.color} />

@@ -23,6 +23,10 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   ],
 };
 
+// Выезд кызматы: админ убактылуу өчүрүп, кайра күйгүзө алат (settings, key = 'outcall')
+export type OutcallSettings = { enabled: boolean; note: string };
+export const DEFAULT_OUTCALL: OutcallSettings = { enabled: true, note: '' };
+
 export type Review = {
   id: string;
   name: string;

@@ -1,7 +1,7 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { Branch, DEFAULT_SETTINGS, Express, GalleryItem, Master, Review, SiteSettings } from '../data/content';
+import { Branch, DEFAULT_OUTCALL, DEFAULT_SETTINGS, Express, GalleryItem, Master, OutcallSettings, Review, SiteSettings } from '../data/content';
 import { DEFAULT_RENT_TERMS, RentalBike, RentTerms } from '../data/rentals';
-import { DEFAULT_BRANCHES, DEFAULT_EXPRESS, fetchBranches, fetchExpress, saveExpress as apiSaveExpress, fetchMasters, fetchRentals, mastersApi, saveBranches as apiSaveBranches, fetchRentTerms, fetchSettings, galleryApi, rentalsApi, reviewsApi, saveRentTerms as apiSaveRentTerms, saveSettings as apiSaveSettings } from '../lib/contentApi';
+import { DEFAULT_BRANCHES, DEFAULT_EXPRESS, fetchBranches, fetchExpress, saveExpress as apiSaveExpress, fetchMasters, fetchRentals, mastersApi, saveBranches as apiSaveBranches, fetchOutcall, fetchRentTerms, fetchSettings, saveOutcall as apiSaveOutcall, galleryApi, rentalsApi, reviewsApi, saveRentTerms as apiSaveRentTerms, saveSettings as apiSaveSettings } from '../lib/contentApi';
 
 type ContentContextValue = {
   settings: SiteSettings;
@@ -14,6 +14,8 @@ type ContentContextValue = {
   saveBranches: (b: Branch[]) => Promise<void>;
   rentals: RentalBike[];
   rentTerms: RentTerms;
+  outcall: OutcallSettings;
+  saveOutcall: (o: OutcallSettings) => Promise<void>;
   refreshContent: () => Promise<void>;
   saveSettings: (s: SiteSettings) => Promise<void>;
   saveReview: (r: Review) => Promise<void>;
@@ -38,12 +40,14 @@ export function ContentProvider({ children }: { children: ReactNode }) {
   const [express, setExpress] = useState<Express>(DEFAULT_EXPRESS);
   const [rentals, setRentals] = useState<RentalBike[]>([]);
   const [rentTerms, setRentTerms] = useState<RentTerms>(DEFAULT_RENT_TERMS);
+  const [outcall, setOutcall] = useState<OutcallSettings>(DEFAULT_OUTCALL);
 
   const refreshContent = useCallback(async () => {
     const [s, r, g, rb, rt, ms] = await Promise.all([fetchSettings(), reviewsApi.fetch(), galleryApi.fetch(), fetchRentals(), fetchRentTerms(), fetchMasters()]);
     setMasters(ms);
     fetchBranches().then(setBranches).catch(() => {});
     fetchExpress().then(setExpress).catch(() => {});
+    fetchOutcall().then(setOutcall).catch(() => {});
     setSettings(s);
     setReviews(r);
     setGallery(g);
@@ -67,6 +71,8 @@ export function ContentProvider({ children }: { children: ReactNode }) {
       saveBranches: async (b) => setBranches(await apiSaveBranches(b)),
       rentals,
       rentTerms,
+      outcall,
+      saveOutcall: async (o) => setOutcall(await apiSaveOutcall(o)),
       refreshContent,
       saveSettings: async (s) => setSettings(await apiSaveSettings(s)),
       saveReview: async (r) => setReviews(await reviewsApi.save(r, reviews)),
@@ -79,7 +85,7 @@ export function ContentProvider({ children }: { children: ReactNode }) {
       deleteRental: async (id) => setRentals(await rentalsApi.remove(id, rentals)),
       saveRentTerms: async (t) => setRentTerms(await apiSaveRentTerms(t)),
     }),
-    [settings, reviews, gallery, masters, branches, express, rentals, rentTerms, refreshContent],
+    [settings, reviews, gallery, masters, branches, express, rentals, rentTerms, outcall, refreshContent],
   );
 
   return <ContentContext.Provider value={value}>{children}</ContentContext.Provider>;
