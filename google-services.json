@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "756452028029",
+    "project_id": "jorgo-47d99",
+    "storage_bucket": "jorgo-47d99.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:756452028029:android:7190961683849f639b0b14",
+        "android_client_info": {
+          "package_name": "kg.jorgo.client"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBT9EjsedpmKAK-5AhT82OLRHr8tnjQ6yo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,7 +1,14 @@
 // Бир коддон эки колдонмо чыгат:
 //   кардарлар үчүн:  npx expo start
 //   админ үчүн:      APP_VARIANT=admin npx expo start
+const fs = require('fs');
+const path = require('path');
 const IS_ADMIN = process.env.APP_VARIANT === 'admin';
+
+// Android push (колдонмо жабык турганда да билдирме келиши үчүн): Firebase'тен алынган google-services.json
+// репозиторийдин түбүндө болсо, APK'га кошулат. Бул файл жашыруун эмес (Firebase'тин ачык конфигурациясы).
+const GOOGLE_SERVICES = path.join(__dirname, 'google-services.json');
+const HAS_FCM = fs.existsSync(GOOGLE_SERVICES);
 
 // Сайт подпапкада жайгашса (мисалы GitHub Pages: /jorgo-client)
 const BASE_URL = process.env.EXPO_BASE_URL || '';
@@ -14,6 +21,7 @@ const EAS_SLUG = process.env.EAS_SLUG || 'jorgo-client-';
 
 module.exports = ({ config: base }) => {
   let config = BASE_URL ? { ...base, experiments: { ...base.experiments, baseUrl: BASE_URL } } : base;
+  if (HAS_FCM && !IS_ADMIN) config = { ...config, android: { ...config.android, googleServicesFile: './google-services.json' } };
   if (EAS_PROJECT_ID) {
     config = {
       ...config,
