@@ -15,8 +15,8 @@ export default function AdminNotifications() {
     setLoading(true);
     setError(null);
     try {
-      setItems(await fetchNotifications());
-      markAllRead().catch(() => {});
+      setItems(await fetchNotifications('admin'));
+      markAllRead('admin').catch(() => {});
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       setError(msg.includes('notifications') ? 'SQL иштетиле элек (010_notifications.sql).' : msg);
