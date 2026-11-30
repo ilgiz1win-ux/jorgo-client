@@ -6,7 +6,7 @@ import { useUnread } from '../../lib/useUnread';
 
 // Админдин бөлүмдөрүндөгү сандар: окула элек билдирмелер, чат, жаңы оңдоо заказдары (ар 30 секундда)
 export function useAdminBadges() {
-  const unread = useUnread(isRemote);
+  const unread = useUnread(isRemote, false, true, 'admin');
   const [chatUnread, setChatUnread] = useState(0);
   const [newRepairs, setNewRepairs] = useState(0);
   useEffect(() => {

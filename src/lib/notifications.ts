@@ -16,9 +16,15 @@ export type RentPayment = { id: string; createdAt: string; amount: number; units
 
 const LOCAL_PAYMENTS = 'jorgo.local.rentPayments';
 
-export async function fetchNotifications(): Promise<AppNotification[]> {
+// Админге келген кызматтык билдирмелер (kind = 'admin': жаңы заказ, чат, баланс минуста…) админ панелде гана көрүнөт.
+// Кардардын колдонмосунда — жеке билдирмелер гана (админ өзү кардар катары кирсе да аралашпайт).
+export type NotifScope = 'personal' | 'admin';
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const scoped = (q: any, scope: NotifScope) => (scope === 'admin' ? q.eq('kind', 'admin') : q.neq('kind', 'admin'));
+
+export async function fetchNotifications(scope: NotifScope = 'personal'): Promise<AppNotification[]> {
   if (!supabase) return [];
-  const { data, error } = await supabase.from('notifications').select('*').order('created_at', { ascending: false }).limit(100);
+  const { data, error } = await scoped(supabase.from('notifications').select('*'), scope).order('created_at', { ascending: false }).limit(100);
   if (error) throw error;
   return (data as { id: string; created_at: string; title: string; body: string; kind: string; link: string | null; read: boolean }[]).map((r) => ({
     id: r.id,
@@ -31,17 +37,17 @@ export async function fetchNotifications(): Promise<AppNotification[]> {
   }));
 }
 
-export async function unreadCount(): Promise<number> {
+export async function unreadCount(scope: NotifScope = 'personal'): Promise<number> {
   if (!supabase) return 0;
   const { data: s } = await supabase.auth.getSession();
   if (!s.session) return 0;
-  const { count } = await supabase.from('notifications').select('id', { count: 'exact', head: true }).eq('read', false);
+  const { count } = await scoped(supabase.from('notifications').select('id', { count: 'exact', head: true }).eq('read', false), scope);
   return count ?? 0;
 }
 
-export async function markAllRead(): Promise<void> {
+export async function markAllRead(scope: NotifScope = 'personal'): Promise<void> {
   if (!supabase) return;
-  await supabase.from('notifications').update({ read: true }).eq('read', false);
+  await scoped(supabase.from('notifications').update({ read: true }).eq('read', false), scope);
 }
 
 // Админ: кардарга өзү билдирме жиберүү
