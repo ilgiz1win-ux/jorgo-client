@@ -9,6 +9,7 @@ import { formatPrice } from '../../lib/format';
 import { mapLink } from '../../lib/rentRequests';
 import { PhotoStrip } from '../../components/repair/PhotoStrip';
 import { VisitPicker } from '../../components/repair/VisitPicker';
+import { OutcallSwitch } from '../../components/admin/OutcallSwitch';
 import { TextInput } from 'react-native';
 
 const LABEL: Record<RepairStatus, string> = { new: 'Жаңы', accepted: 'Кабыл алынды', in_progress: 'Иштелүүдө', done: 'Бүттү', cancelled: 'Отказ' };
@@ -66,6 +67,7 @@ export default function AdminRepairs() {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40 }} refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}>
+      <OutcallSwitch />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
         {FILTERS.map((f) => (
           <Chip key={f} label={f === 'all' ? `Баары (${list.length})` : `${LABEL[f]} (${count(f)})`} active={filter === f} onPress={() => setFilter(f)} />

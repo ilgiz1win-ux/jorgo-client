@@ -12,6 +12,7 @@ import { CATEGORIES, CategoryId, IconName } from '../../data/products';
 import { formatPrice } from '../../lib/format';
 import { AdminOverview } from '../../components/admin/AdminOverview';
 import { FinancePanel } from '../../components/admin/FinancePanel';
+import { OutcallSwitch } from '../../components/admin/OutcallSwitch';
 import { StatsPanel } from '../../components/admin/StatsPanel';
 import { RENT_SECTIONS, SECTIONS } from '../../components/admin/sections';
 import { useAdminBadges } from '../../components/admin/useAdminBadges';
@@ -72,6 +73,8 @@ export default function AdminHome() {
               : 'Демо режим: өзгөртүүлөр ушул түзмөктө гана сакталат. Кардарларга жетүүсү үчүн Supabase туташтырыңыз.'}
           </Text>
         </View>
+
+        <OutcallSwitch />
 
         <AdminOverview />
 

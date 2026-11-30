@@ -656,4 +656,9 @@ export const ru: Record<TKey, string> = {
   'w.more': "Показать ещё",
   'chat.greet': "Добро пожаловать в Jorgo Eco Service! 👋 Какой у вас вопрос?",
   'rd.dailyPrice': "дневная цена",
+  'rm.outcallPaused': "Временно недоступен",
+  'rm.outcallOff': "Выезд временно недоступен",
+  'acc.oldPhone': "Регистрировались раньше по номеру телефона? Войдите здесь",
+  'acc.backEmail': "Войти по коду Gmail",
+  'acc.err.emailSend': "Не удалось отправить код. Попробуйте чуть позже или напишите в магазин.",
 };

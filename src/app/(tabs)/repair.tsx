@@ -25,16 +25,19 @@ import { track } from '../../lib/analytics';
 export default function Repair() {
   const { t } = useT();
   const { services: SERVICES } = useCatalog();
-  const { gallery, masters } = useContent();
+  const { gallery, masters, outcall: outcallCfg } = useContent();
+  const outcallOn = outcallCfg.enabled;
   const [masterId, setMasterId] = useState<string | null>(null);
   const master = masters.find((m) => m.id === masterId);
   // «Биздин мастерлер» барагынан мастер тандалып келсе
   const params = useLocalSearchParams<{ master?: string; mode?: string }>();
   // Эки жол: 🚗 выезд (мастер өзү келет) же 🏪 точкага алып келүү
-  const [mode, setMode] = useState<'outcall' | 'shop'>(params.mode === 'shop' ? 'shop' : 'outcall');
+  const [pickedMode, setMode] = useState<'outcall' | 'shop'>(params.mode === 'shop' ? 'shop' : 'outcall');
   useEffect(() => {
     if (params.mode === 'shop' || params.mode === 'outcall') setMode(params.mode);
   }, [params.mode]);
+  // Админ выездди өчүрсө — точка жолу гана
+  const mode = outcallOn ? pickedMode : 'shop';
   useEffect(() => {
     if (params.master && masters.some((m) => m.id === params.master)) chooseMaster(params.master);
   }, [params.master, masters.length]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -49,6 +52,7 @@ export default function Repair() {
   const outcall = mode === 'outcall';
   const shownMasters = outcall ? masters.filter((m) => m.outcall) : masters;
   const switchMode = (m: 'outcall' | 'shop') => {
+    if (m === 'outcall' && !outcallOn) return;
     setMode(m);
     if (m === 'outcall' && master && !master.outcall) setMasterId(null);
     setError(null);
@@ -57,7 +61,7 @@ export default function Repair() {
   const [branchIdx, setBranchIdx] = useState(0);
   const branch = branches[Math.min(branchIdx, branches.length - 1)] ?? branches[0];
   // Выезд: тандалган мастер чыкса, же мастер тандалбаса — кимдир бирөө чыкса
-  const outcallAvailable = master ? master.outcall : masters.some((m) => m.active && m.outcall);
+  const outcallAvailable = outcallOn && (master ? master.outcall : masters.some((m) => m.active && m.outcall));
   const [selected, setSelected] = useState<string[]>([]);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('+996 ');
@@ -152,6 +156,10 @@ export default function Repair() {
       setError(t('w.needLogin'));
       return;
     }
+    if (res === 'disabled') {
+      setError(t('rm.outcallOff'));
+      return;
+    }
     if (res === 'balance') {
       setError(t('w.low', { b: fmtSom(balance ?? 0), v: String(fee) }));
       return;
@@ -179,15 +187,25 @@ export default function Repair() {
         <View style={{ flexDirection: 'row', gap: 10 }}>
           {(['outcall', 'shop'] as const).map((m) => {
             const on = mode === m;
+            const off = m === 'outcall' && !outcallOn;
             return (
-              <Pressable key={m} onPress={() => switchMode(m)} style={[styles.mode, on && styles.modeOn]} accessibilityRole="tab" accessibilityState={{ selected: on }}>
-                <MaterialCommunityIcons name={m === 'outcall' ? 'car-side' : 'store'} size={30} color={on ? '#fff' : colors.primary} />
-                <Text style={[styles.modeTitle, on && { color: '#fff' }]}>{m === 'outcall' ? t('rm.outcall') : t('rm.shop')}</Text>
-                <Text style={[styles.modeSub, on && { color: colors.primarySoft }]}>{m === 'outcall' ? t('rm.outcallSub') : t('rm.shopSub')}</Text>
+              <Pressable key={m} onPress={() => switchMode(m)} disabled={off} style={[styles.mode, on && styles.modeOn, off && { opacity: 0.55 }]} accessibilityRole="tab" accessibilityState={{ selected: on, disabled: off }}>
+                <MaterialCommunityIcons name={m === 'outcall' ? (off ? 'car-off' : 'car-side') : 'store'} size={30} color={on ? '#fff' : off ? colors.muted : colors.primary} />
+                <Text style={[styles.modeTitle, on && { color: '#fff' }, off && { color: colors.muted }]}>{m === 'outcall' ? t('rm.outcall') : t('rm.shop')}</Text>
+                <Text style={[styles.modeSub, on && { color: colors.primarySoft }]}>{off ? t('rm.outcallPaused') : m === 'outcall' ? t('rm.outcallSub') : t('rm.shopSub')}</Text>
               </Pressable>
             );
           })}
         </View>
+        {!outcallOn && (
+          <View style={styles.offNote}>
+            <MaterialCommunityIcons name="car-off" size={20} color="#991B1B" />
+            <Text style={{ flex: 1, color: '#7F1D1D', fontWeight: '700', lineHeight: 20 }}>
+              {t('rm.outcallOff')}
+              {outcallCfg.note ? `\n${outcallCfg.note}` : ''}
+            </Text>
+          </View>
+        )}
         <Pressable style={styles.cta} onPress={() => router.push('/become-master')} accessibilityRole="button">
           <MaterialCommunityIcons name="account-hard-hat-outline" size={30} color={colors.primary} />
           <View style={{ flex: 1 }}>
@@ -344,6 +362,7 @@ export default function Repair() {
 }
 
 const styles = StyleSheet.create({
+  offNote: { flexDirection: 'row', gap: 8, alignItems: 'flex-start', backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', borderRadius: 14, padding: 12 },
   service: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.card, padding: 14, borderRadius: 14, borderWidth: 1.5, borderColor: colors.border },
   serviceOn: { borderColor: colors.primary, backgroundColor: '#F0FDFA' },
   masterBtn: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#B45309', borderRadius: 16, padding: 14 },

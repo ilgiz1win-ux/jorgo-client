@@ -667,6 +667,11 @@ export const ky = {
   'w.more': "Дагы көрсөтүү",
   'chat.greet': "Jorgo Eco Service'ке кош келиңиз! 👋 Кандай сурооңуз бар?",
   'rd.dailyPrice': "күндүк баасы",
+  'rm.outcallPaused': "Временно недоступен",
+  'rm.outcallOff': "Выезд временно недоступен",
+  'acc.oldPhone': "Мурда телефон номери менен катталгансызбы? Ушул жерден кириңиз",
+  'acc.backEmail': "Gmail коду менен кирүү",
+  'acc.err.emailSend': "Код жөнөтүлгөн жок. Бир аздан кийин кайра аракет кылыңыз же дүкөнгө жазыңыз.",
 };
 
 export type TKey = keyof typeof ky;

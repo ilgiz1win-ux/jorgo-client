@@ -642,4 +642,9 @@ export const kk: Record<TKey, string> = {
   'w.more': "Тағы көрсету",
   'chat.greet': "Jorgo Eco Service'ке қош келдіңіз! 👋 Қандай сұрағыңыз бар?",
   'rd.dailyPrice': "күндік бағасы",
+  'rm.outcallPaused': "Уақытша қолжетімсіз",
+  'rm.outcallOff': "Шебер шақыру уақытша қолжетімсіз",
+  'acc.oldPhone': "Бұрын телефон нөмірімен тіркелдіңіз бе? Осы жерден кіріңіз",
+  'acc.backEmail': "Gmail кодымен кіру",
+  'acc.err.emailSend': "Код жіберілмеді. Сәлден соң қайталап көріңіз немесе дүкенге жазыңыз.",
 };

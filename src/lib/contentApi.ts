@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Branch, DEFAULT_SETTINGS, Express, GalleryItem, Master, Review, SiteSettings } from '../data/content';
+import { Branch, DEFAULT_SETTINGS, Express, GalleryItem, Master, OutcallSettings, Review, SiteSettings } from '../data/content';
 import { SHOP } from '../config/shop';
 import { DEFAULT_RENT_TERMS, DEMO_RENTALS, RentalBike, RentTerms } from '../data/rentals';
 import { supabase } from './supabase';
@@ -272,6 +272,38 @@ export async function saveRentTerms(t: RentTerms): Promise<RentTerms> {
     await writeJson(RENT_LOCAL, t);
   }
   return t;
+}
+
+// Выезд күйүк/өчүк: settings таблицасында key = 'outcall'
+const OUTCALL_LOCAL = 'jorgo.local.outcall';
+const OUTCALL_CACHE = 'jorgo.cache.outcall';
+const withOutcall = (v: Partial<OutcallSettings> | null | undefined): OutcallSettings => ({
+  enabled: v?.enabled !== false,
+  note: typeof v?.note === 'string' ? v.note : '',
+});
+
+export async function fetchOutcall(): Promise<OutcallSettings> {
+  if (!supabase) return withOutcall(await readJson<OutcallSettings>(OUTCALL_LOCAL));
+  try {
+    const { data, error } = await supabase.from('settings').select('value').eq('key', 'outcall').maybeSingle();
+    if (error) throw error;
+    const o = withOutcall(data?.value as OutcallSettings);
+    writeJson(OUTCALL_CACHE, o);
+    return o;
+  } catch {
+    return withOutcall(await readJson<OutcallSettings>(OUTCALL_CACHE));
+  }
+}
+
+export async function saveOutcall(o: OutcallSettings): Promise<OutcallSettings> {
+  const clean = { enabled: o.enabled, note: o.note.trim().slice(0, 300) };
+  if (supabase) {
+    const { error } = await supabase.from('settings').upsert({ key: 'outcall', value: clean });
+    if (error) throw error;
+  } else {
+    await writeJson(OUTCALL_LOCAL, clean);
+  }
+  return clean;
 }
 
 // Велосипеддин GPS жана батарея номерлери — админ гана (rental_equipment таблицасы, RLS)

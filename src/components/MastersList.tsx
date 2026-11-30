@@ -1,3 +1,4 @@
+import { useContent } from '../context/ContentContext';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image, Pressable, ScrollView, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { colors } from '../config/theme';
@@ -6,6 +7,7 @@ import { useT } from '../i18n';
 import { FadeIn } from './anim';
 
 export function MasterCard({ m, selected, onPress, index, style }: { m: Master; selected?: boolean; onPress?: () => void; index: number; style?: StyleProp<ViewStyle> }) {
+  const outcallOn = useContent().outcall.enabled;
   const { t } = useT();
   return (
     <FadeIn delay={index * 60}>
@@ -63,7 +65,7 @@ export function MasterCard({ m, selected, onPress, index, style }: { m: Master; 
               </Text>
             </View>
           )}
-          {m.outcall && (
+          {m.outcall && outcallOn && (
             <View style={styles.outcall}>
               <MaterialCommunityIcons name="car-side" size={14} color={colors.primary} />
               <Text style={styles.outcallText} numberOfLines={2}>

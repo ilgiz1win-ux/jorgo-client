@@ -4,6 +4,7 @@ import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../config/backend';
 import { base64ToBytes } from './catalogApi';
 import { supabase } from './supabase';
 import { getWalletSettings, localChargeOutcall, localRefundOutcall, localUserId } from './wallet';
+import { fetchOutcall } from './contentApi';
 
 // Оңдоо өтүнмөлөрү (базада), мастердин панели, «мастер болом» өтүнмөлөрү
 export type RepairStatus = 'new' | 'accepted' | 'in_progress' | 'done' | 'cancelled';
@@ -114,12 +115,13 @@ const read = async <T,>(k: string, d: T): Promise<T> => {
 };
 const write = (k: string, v: unknown) => AsyncStorage.setItem(k, JSON.stringify(v)).catch(() => {});
 
-export async function createRepair(r: Omit<Repair, 'id' | 'createdAt' | 'status' | 'masterNote' | 'bring'>): Promise<'ok' | 'blocked' | 'error' | 'login' | 'balance'> {
+export async function createRepair(r: Omit<Repair, 'id' | 'createdAt' | 'status' | 'masterNote' | 'bring'>): Promise<'ok' | 'blocked' | 'error' | 'login' | 'balance' | 'disabled'> {
   if (!supabase) {
     const l = await read<Repair[]>(LOCAL, []);
     const id = String(Date.now());
     let outcallFee: number | undefined;
     if (r.outcall) {
+      if (!(await fetchOutcall()).enabled) return 'disabled';
       const res = await localChargeOutcall(id, r.number);
       if (res !== 'ok') return res;
       outcallFee = (await getWalletSettings()).outcallFee;
@@ -145,6 +147,7 @@ export async function createRepair(r: Omit<Repair, 'id' | 'createdAt' | 'status'
     visit_at: r.visitAt ?? null,
   });
   if (!error) return 'ok';
+  if (/outcall_disabled/.test(error.message)) return 'disabled';
   if (/outcall_login_required/.test(error.message)) return 'login';
   if (/outcall_low_balance/.test(error.message)) return 'balance';
   if (error.code === '42501' || /row-level security/i.test(error.message)) return 'blocked';
