@@ -348,7 +348,7 @@ export const en: Record<TKey, string> = {
   'msg.expressAsk': 'Hello! How much is delivery from Bishkek (Jorgo) to: {v}?',
   'acc.email': 'Your email (Gmail)',
   'acc.sendCode': 'Send code',
-  'acc.codeSent': 'A 6-digit code was sent to {email}. Enter it here (if it is not there, check Spam).',
+  'acc.codeSent': 'A code was sent to {email}. Enter it here (if it is not there, check Spam).',
   'acc.code': 'Code',
   'acc.resend': 'Send the code again',
   'acc.signInUp': 'Sign in or sign up',
