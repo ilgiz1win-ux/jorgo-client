@@ -51,3 +51,46 @@ self.addEventListener('fetch', (event) => {
     );
   }
 });
+
+// ---------- Push-билдирмелер (веб-push) ----------
+// Сервер { title, body, link } жөнөтөт. iPhone'до бул башкы экранга кошулган сайтта гана иштейт (iOS 16.4+).
+self.addEventListener('push', (event) => {
+  let d = {};
+  try {
+    d = event.data ? event.data.json() : {};
+  } catch (e) {
+    d = { body: event.data ? event.data.text() : '' };
+  }
+  const scope = self.registration.scope;
+  event.waitUntil(
+    self.registration.showNotification(d.title || 'Jorgo Eco Service', {
+      body: d.body || '',
+      icon: scope + 'icon-192.png',
+      badge: scope + 'icon-192.png',
+      data: { link: d.link || '/' },
+      tag: d.link || undefined,
+    }),
+  );
+});
+
+// Билдирмени басканда: тиешелүү бетти ачабыз (сайт ачык болсо — ошол терезеде)
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const scope = self.registration.scope; // мисалы https://…/jorgo-client/ же …/jorgo-client/panel/
+  let link = (event.notification.data && event.notification.data.link) || '/';
+  // Админге келген билдирме кардардын сайтында ачылса — админ панелге жөнөтөбүз
+  let base = scope;
+  if (link.indexOf('/admin') === 0 && scope.indexOf('/panel/') === -1) base = scope + 'panel/';
+  const url = new URL(link.replace(/^\//, ''), base).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      for (const c of list) {
+        if (c.url.indexOf(base) === 0 && 'focus' in c) {
+          c.navigate(url).catch(() => {});
+          return c.focus();
+        }
+      }
+      return self.clients.openWindow(url);
+    }),
+  );
+});

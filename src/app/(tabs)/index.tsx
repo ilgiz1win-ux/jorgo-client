@@ -19,6 +19,7 @@ import { useContent } from '../../context/ContentContext';
 import type { IconName } from '../../data/products';
 import { TKey, useT } from '../../i18n';
 import { LangSwitch } from '../../components/LangSwitch';
+import { WebPushPrompt } from '../../components/WebPushPrompt';
 
 // Башкы беттеги негизги бөлүмдөр
 const HOME_TILES: { key: string; label: TKey; icon: IconName; color: string; href: string | { pathname: string; params?: Record<string, string> } }[] = [
@@ -110,6 +111,7 @@ export default function Home() {
       </View>
 
       <View style={styles.body}>
+        <WebPushPrompt />
         <InstallBanner />
         <RateCard />
         <MyRentalCard />

@@ -13,6 +13,7 @@ import { formatPrice } from '../../lib/format';
 import { AdminOverview } from '../../components/admin/AdminOverview';
 import { FinancePanel } from '../../components/admin/FinancePanel';
 import { OutcallSwitch } from '../../components/admin/OutcallSwitch';
+import { WebPushPrompt } from '../../components/WebPushPrompt';
 import { StatsPanel } from '../../components/admin/StatsPanel';
 import { RENT_SECTIONS, SECTIONS } from '../../components/admin/sections';
 import { useAdminBadges } from '../../components/admin/useAdminBadges';
@@ -74,6 +75,7 @@ export default function AdminHome() {
           </Text>
         </View>
 
+        <WebPushPrompt />
         <OutcallSwitch />
 
         <AdminOverview />
