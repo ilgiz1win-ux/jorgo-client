@@ -9,7 +9,7 @@ export default function Login() {
         // Мурунку баракка (мисалы толтурулган заказга) кайтабыз — маалымат жоголбойт
         if (router.canGoBack()) router.back();
         else if (next && next.startsWith('/')) router.replace(next as never);
-        else router.replace('/rent');
+        else router.replace('/');
       }}
     />
   );
