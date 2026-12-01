@@ -2,6 +2,7 @@ import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import { supabase } from './supabase';
+import { syncWebPush } from './webPush';
 
 // Телефонго келүүчү push-билдирмелер (APK/iOS колдонмодо гана; сайтта иштебейт)
 
@@ -20,7 +21,10 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : typeof e === '
 
 // Уруксат сурап, токенди серверге жазат. Кардар кирген соң кайра чакырылат — токен аккаунтка байланат.
 export async function registerPush(): Promise<string> {
-  if (Platform.OS === 'web') return (lastStatus = 'web: сайтта push жок');
+  if (Platform.OS === 'web') {
+    await syncWebPush();
+    return (lastStatus = 'web');
+  }
   if (!supabase) return (lastStatus = 'демо режим');
   try {
     if (Platform.OS === 'android') {

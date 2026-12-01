@@ -9,6 +9,7 @@ import { useAccount } from '../../context/AccountContext';
 import { useToast } from '../../context/ToastContext';
 import { LANGS, useT } from '../../i18n';
 import { pushStatus, registerPush } from '../../lib/push';
+import { enableWebPush, webPushState, WebPushState } from '../../lib/webPush';
 
 const LOGO = require('../../../assets/brand/logo.png');
 
@@ -29,6 +30,8 @@ export default function Settings() {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [push, setPush] = useState(pushStatus());
+  const [wp, setWp] = useState<WebPushState>(webPushState());
+  const [wpErr, setWpErr] = useState('');
 
   const remove = async () => {
     if (!(await confirm(t('acc.deleteConfirm'), t('acc.yes'), t('acc.cancel')))) return;
@@ -59,6 +62,27 @@ export default function Settings() {
           );
         })}
       </MenuGroup>
+
+      {Platform.OS === 'web' && wp !== 'unsupported' && (
+        <MenuGroup title={t('acc.push')}>
+          <MenuRow
+            first
+            icon="bell-ring-outline"
+            label={t('wp.btn')}
+            onPress={async () => {
+              setWpErr('');
+              try {
+                setWp(await enableWebPush());
+              } catch (e) {
+                setWpErr(e instanceof Error ? e.message : String(e));
+              }
+            }}
+          />
+          <Text style={{ color: wp === 'granted' ? colors.success : colors.muted, fontSize: 13, paddingHorizontal: 16, paddingBottom: 12 }}>
+            {wpErr || (wp === 'granted' ? t('wp.stOn') : wp === 'denied' ? t('wp.denied') : wp === 'ios-install' ? t('wp.stIos') : t('wp.sub'))}
+          </Text>
+        </MenuGroup>
+      )}
 
       {Platform.OS !== 'web' && (
         <MenuGroup title={t('acc.push')}>
