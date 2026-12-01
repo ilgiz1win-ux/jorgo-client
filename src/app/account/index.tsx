@@ -34,7 +34,7 @@ export default function AccountMenu() {
         </View>
       </View>
 
-      {ready && !profile && <Button title={t('acc.signIn')} icon="login" onPress={() => router.replace('/rent')} />}
+      {ready && !profile && <Button title={t('acc.signIn')} icon="login" onPress={() => router.push('/account/login')} />}
 
       {profile && (
         <MenuGroup>
