@@ -7,7 +7,8 @@
 import webpush from 'npm:web-push@3.6.7';
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 
-const SUBJECT = 'https://ilgiz1win-ux.github.io/jorgo-client/';
+// VAPID байланыш дареги (push кызматтары үчүн): дүкөндүн Instagram'ы — сайттын дареги өзгөрсө да туруктуу
+const SUBJECT = 'https://www.instagram.com/jorgo.ecoservice/';
 const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
