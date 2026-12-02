@@ -30,7 +30,7 @@ jobs:
         with:
           version: latest
       - name: Deploy web-push
-        run: supabase functions deploy web-push --project-ref "$PROJECT_REF" --no-verify-jwt
+        run: supabase functions deploy web-push --project-ref "$PROJECT_REF" --no-verify-jwt --yes
       - name: Check (VAPID public key)
         run: |
           sleep 5
