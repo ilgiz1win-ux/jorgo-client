@@ -27,11 +27,19 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx tsc --noEmit
+      # Репозиторийдин аты <ээси>.github.io болсо — сайт түпкү даректе (https://<ээси>.github.io/), болбосо /<репозиторий>/ ичинде
+      - name: Site address
+        run: |
+          OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          REPO="${{ github.event.repository.name }}"
+          if [ "$(echo "$REPO" | tr '[:upper:]' '[:lower:]')" = "$OWNER.github.io" ]; then
+            echo "BASE_URL=" >> "$GITHUB_ENV"; echo "SITE_URL=https://$OWNER.github.io" >> "$GITHUB_ENV"
+          else
+            echo "BASE_URL=/$REPO" >> "$GITHUB_ENV"; echo "SITE_URL=https://$OWNER.github.io/$REPO" >> "$GITHUB_ENV"
+          fi
       - name: Build site
         run: npm run build:web
         env:
-          BASE_URL: /${{ github.event.repository.name }}
-          SITE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
           # Supabase туташтырылганда: Settings → Secrets and variables → Actions → Variables
           EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
