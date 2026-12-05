@@ -3,12 +3,14 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { RequireAccount } from '../../components/account/RequireAccount';
+import { PlaceEditor } from '../../components/rent/RentPickup';
 import { Button, Card, Chip, Field } from '../../components/ui';
 import { colors, radius } from '../../config/theme';
 import { useAccount } from '../../context/AccountContext';
 import { useContent } from '../../context/ContentContext';
 import { useT } from '../../i18n';
 import { createListing, getListingSettings, ListingSettings, RentPeriod, MAX_PHOTOS, MAX_VIDEO_MB, PickedMedia, pickPhotos, pickVideo, takePhoto, uploadListingMedia } from '../../lib/listings';
+import { hasPlace, Place, savePlace } from '../../lib/rentPickup';
 import { fmtSom, myBalance } from '../../lib/wallet';
 
 // Жаңы жарыя: сүрөттөр (1–8), видео (милдеттүү эмес), аталышы, баасы, сүрөттөмө, телефон
@@ -27,6 +29,7 @@ function Form() {
   // ?kind=rent — партнер велосипедин ижарага берет
   const isRent = useLocalSearchParams<{ kind?: string }>().kind === 'rent';
   const [period, setPeriod] = useState<RentPeriod>('day');
+  const [place, setPlace] = useState<Place>({ address: '' });
   const sectionOn = isRent ? sections.partnerRent.enabled : sections.sell.enabled;
   const { profile } = useAccount();
   const [photos, setPhotos] = useState<PickedMedia[]>([]);
@@ -48,7 +51,7 @@ function Form() {
 
   const fee = cfg && !cfg.free ? cfg.fee : 0;
   const priceN = parseInt(price.replace(/\D/g, ''), 10) || 0;
-  const valid = photos.length > 0 && title.trim().length >= 3 && priceN > 0 && phone.replace(/\D/g, '').length >= 9 && (!fee || (balance ?? 0) >= fee);
+  const valid = photos.length > 0 && title.trim().length >= 3 && priceN > 0 && phone.replace(/\D/g, '').length >= 9 && (!fee || (balance ?? 0) >= fee) && (!isRent || hasPlace(place));
 
   const addPhotos = async () => {
     setError(null);
@@ -86,6 +89,7 @@ function Form() {
       }
       setBusy('…');
       const r = await createListing({ title: title.trim(), price: priceN, description: desc.trim(), phone: phone.trim(), photos: urls, video: videoUrl, kind: isRent ? 'rent' : 'sale', period });
+      if (r.ok && isRent) await savePlace(r.id, place).catch(() => {});
       setBusy(null);
       if (r.ok) return setDone(r.status === 'active' ? t('ls.sentActive') : t('ls.sentPending'));
       setError(r.error === 'balance' ? t('ls.errBalance') : r.error === 'too_many' ? t('ls.errMany') : r.error === 'disabled' ? t('sec.off.sell') : r.error === 'blocked' ? t('checkout.blocked') : r.error === 'login' ? t('acc.loginNeeded') : t('chat.error'));
@@ -175,6 +179,13 @@ function Form() {
           <Field label={isRent ? t('pr.desc') : t('ls.desc')} value={desc} onChangeText={setDesc} multiline maxLength={1500} />
           <Field label={t('ls.phone')} value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="+996 700 123 456" />
         </Card>
+
+        {isRent && (
+          <Card style={{ gap: 10 }}>
+            <Text style={styles.h}>{t('pk.placeTitle')}</Text>
+            <PlaceEditor value={place} onChange={setPlace} />
+          </Card>
+        )}
 
         <View style={styles.info}>
           <MaterialCommunityIcons name={fee ? 'cash' : 'gift-outline'} size={20} color="#14532D" />

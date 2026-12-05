@@ -1,0 +1,287 @@
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { router } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { colors, radius } from '../../config/theme';
+import { useAccount } from '../../context/AccountContext';
+import { TKey, useT } from '../../i18n';
+import { openWhatsApp } from '../../lib/format';
+import { Listing, setListingStatus } from '../../lib/listings';
+import { getLocationOnce } from '../../lib/rentRequests';
+import { Booking, bookListing, fetchListingBookings, fetchMyBooking, getPlace, googleMapsLink, hasPlace, Place, savePlace, setBookingStatus, twoGisLink } from '../../lib/rentPickup';
+import { Button, Card, Field } from '../ui';
+
+const confirm = (text: string, yes: string, no: string): Promise<boolean> => {
+  if (Platform.OS === 'web') return Promise.resolve(typeof window !== 'undefined' && window.confirm(text));
+  return new Promise((resolve) =>
+    Alert.alert('', text, [
+      { text: no, style: 'cancel', onPress: () => resolve(false) },
+      { text: yes, style: 'destructive', onPress: () => resolve(true) },
+    ]),
+  );
+};
+const digits = (p: string) => {
+  const d = p.replace(/\D/g, '');
+  return d.length === 9 ? `996${d}` : d.startsWith('0') ? `996${d.slice(1)}` : d;
+};
+const call = (phone: string) => Linking.openURL(`tel:${phone.replace(/[^\d+]/g, '')}`).catch(() => {});
+
+// Дарек + «жайгашкан жеримди кошуу» (жарыя берүүдө жана ээсинин барагында)
+export function PlaceEditor({ value, onChange }: { value: Place; onChange: (p: Place) => void }) {
+  const { t } = useT();
+  const [busy, setBusy] = useState(false);
+  const [fail, setFail] = useState(false);
+  const hasLoc = value.lat != null && value.lng != null;
+  return (
+    <View style={{ gap: 10 }}>
+      <Field label={t('pk.address')} value={value.address} onChangeText={(address) => onChange({ ...value, address })} placeholder={t('pk.addressPh')} maxLength={200} />
+      {hasLoc ? (
+        <View style={styles.locRow}>
+          <MaterialCommunityIcons name="map-marker-check" size={22} color={colors.success} />
+          <Text style={{ flex: 1, color: colors.text, fontWeight: '700' }}>{t('pk.locAdded')}</Text>
+          <Pressable onPress={() => Linking.openURL(twoGisLink(value)).catch(() => {})} hitSlop={6} accessibilityRole="link">
+            <Text style={{ color: colors.primary, fontWeight: '800' }}>2GIS</Text>
+          </Pressable>
+          <Pressable onPress={() => onChange({ address: value.address })} hitSlop={8} accessibilityRole="button">
+            <MaterialCommunityIcons name="close-circle" size={22} color={colors.muted} />
+          </Pressable>
+        </View>
+      ) : busy ? (
+        <ActivityIndicator color={colors.primary} />
+      ) : (
+        <Button
+          title={t('pk.useLoc')}
+          icon="crosshairs-gps"
+          variant="outline"
+          onPress={async () => {
+            setBusy(true);
+            setFail(false);
+            const loc = await getLocationOnce();
+            setBusy(false);
+            if (!loc) return setFail(true);
+            onChange({ ...value, lat: Math.round(loc.lat * 1e6) / 1e6, lng: Math.round(loc.lng * 1e6) / 1e6 });
+          }}
+        />
+      )}
+      {fail && <Text style={{ color: colors.danger, fontSize: 13 }}>{t('pk.locFail')}</Text>}
+      <Text style={{ color: colors.muted, fontSize: 12.5 }}>🔒 {t('pk.placeHint')}</Text>
+    </View>
+  );
+}
+
+function MapButtons({ place }: { place: Place }) {
+  const { t } = useT();
+  return (
+    <View style={{ gap: 8 }}>
+      {!!place.address.trim() && (
+        <View style={styles.addr}>
+          <MaterialCommunityIcons name="map-marker" size={22} color={colors.primary} />
+          <Text style={{ flex: 1, fontSize: 16, fontWeight: '800', color: colors.text }}>{place.address}</Text>
+        </View>
+      )}
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Pressable style={[styles.map, { backgroundColor: '#16A34A' }]} onPress={() => Linking.openURL(twoGisLink(place)).catch(() => {})} accessibilityRole="link">
+          <MaterialCommunityIcons name="map-search" size={20} color="#fff" />
+          <Text style={styles.mapText}>{t('pk.open2gis')}</Text>
+        </Pressable>
+        <Pressable style={[styles.map, { backgroundColor: '#2563EB' }]} onPress={() => Linking.openURL(googleMapsLink(place)).catch(() => {})} accessibilityRole="link">
+          <MaterialCommunityIcons name="google-maps" size={20} color="#fff" />
+          <Text style={styles.mapText}>{t('pk.openGmaps')}</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+// Кардар: «Ижарага алам» → дарек + карта → көрүп жакпаса баш тартуу
+export function RenterPanel({ listing, nextPath }: { listing: Listing; nextPath: string }) {
+  const { t } = useT();
+  const { profile } = useAccount();
+  const [booking, setBooking] = useState<Booking | null | undefined>(undefined);
+  const [place, setPlace] = useState<Place | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!profile) return setBooking(null);
+    const b = await fetchMyBooking(listing.id, profile.id).catch(() => null);
+    setBooking(b);
+    if (b && (b.status === 'requested' || b.status === 'taken')) setPlace(await getPlace(listing.id).catch(() => null));
+  }, [listing.id, profile]);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const book = async () => {
+    if (!profile) return router.push({ pathname: '/account/login', params: { next: nextPath } });
+    setBusy(true);
+    setErr(null);
+    const r = await bookListing(listing.id, { name: profile.fullName ?? '', phone: profile.phone ?? '' });
+    setBusy(false);
+    if (!r.ok) {
+      if (r.error === 'login') return router.push({ pathname: '/account/login', params: { next: nextPath } });
+      return setErr(r.error === 'not_available' ? t('pk.errBusy') : r.error === 'too_many' ? t('pk.errMany') : r.error === 'blocked' ? t('checkout.blocked') : r.error === 'disabled' ? t('sec.off.rent') : t('chat.error'));
+    }
+    load();
+  };
+
+  const contact = (
+    <View style={{ flexDirection: 'row', gap: 8 }}>
+      <Button title={t('ls.call')} icon="phone" variant="outline" onPress={() => call(listing.phone)} style={{ flex: 1 }} />
+      <Button title="WhatsApp" icon="whatsapp" variant="whatsapp" onPress={() => openWhatsApp(t('pr.waMsg', { t: listing.title }), digits(listing.phone)).catch(() => {})} style={{ flex: 1 }} />
+    </View>
+  );
+
+  if (booking === undefined) return <ActivityIndicator color={colors.primary} />;
+  const open = booking && (booking.status === 'requested' || booking.status === 'taken');
+
+  if (!open) {
+    if (listing.status !== 'active') return null;
+    return (
+      <View style={{ gap: 10 }}>
+        {booking?.status === 'refused' && <Text style={styles.muted}>{t('pk.refused')}</Text>}
+        {booking?.status === 'cancelled' && <Text style={styles.muted}>{t('pk.cancelled')}</Text>}
+        {busy ? (
+          <ActivityIndicator color={colors.primary} />
+        ) : (
+          <Button title={booking ? t('pk.again') : t('pk.book')} icon="key-variant" onPress={book} />
+        )}
+        <Text style={styles.muted}>{t('pk.bookSub')}</Text>
+        {!!err && <Text style={{ color: colors.danger, fontWeight: '700' }}>{err}</Text>}
+      </View>
+    );
+  }
+
+  return (
+    <Card style={{ gap: 12, borderWidth: 1.5, borderColor: '#BBF7D0', backgroundColor: '#F0FDF4' }}>
+      {booking.status === 'taken' ? (
+        <Text style={styles.h}>{t('pk.taken')}</Text>
+      ) : hasPlace(place) ? (
+        <Text style={styles.h}>{t('pk.booked')}</Text>
+      ) : (
+        <Text style={[styles.h, { fontSize: 15 }]}>{t('pk.waitPlace')}</Text>
+      )}
+      {hasPlace(place) && <MapButtons place={place} />}
+      {contact}
+      {booking.status === 'requested' && (
+        <>
+          <Text style={{ color: '#14532D', lineHeight: 20 }}>👀 {t('pk.refuseInfo')}</Text>
+          {busy ? (
+            <ActivityIndicator color={colors.primary} />
+          ) : (
+            <Button
+              title={t('pk.refuse')}
+              icon="close"
+              variant="outline"
+              onPress={async () => {
+                if (!(await confirm(t('pk.refuseConfirm'), t('acc.yes'), t('acc.cancel')))) return;
+                setBusy(true);
+                await setBookingStatus(booking.id, 'refused').catch(() => {});
+                setBusy(false);
+                setPlace(null);
+                load();
+              }}
+            />
+          )}
+        </>
+      )}
+    </Card>
+  );
+}
+
+// Ээси: алып кетүүчү жер (өзгөртүү) + ким брондоду
+export function OwnerPanel({ listing, onChanged }: { listing: Listing; onChanged: () => void }) {
+  const { t } = useT();
+  const [place, setPlaceState] = useState<Place>({ address: '' });
+  const [saved, setSaved] = useState<Place | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [list, setList] = useState<Booking[] | null>(null);
+
+  const load = useCallback(() => {
+    fetchListingBookings(listing.id).then(setList).catch(() => setList([]));
+  }, [listing.id]);
+  useEffect(() => {
+    getPlace(listing.id)
+      .then((p) => {
+        if (p) setPlaceState(p);
+        setSaved(p);
+      })
+      .catch(() => {});
+    load();
+  }, [listing.id, load]);
+
+  const dirty = JSON.stringify(place) !== JSON.stringify(saved ?? { address: '' });
+  const act = async (id: string, s: 'taken' | 'cancelled') => {
+    await setBookingStatus(id, s).catch(() => {});
+    if (s === 'taken') await setListingStatus(listing.id, 'sold').catch(() => {});
+    load();
+    onChanged();
+  };
+
+  return (
+    <View style={{ gap: 12 }}>
+      <Card style={{ gap: 10 }}>
+        <Text style={styles.h}>{t('pk.placeTitle')}</Text>
+        {!hasPlace(saved) && <Text style={{ color: colors.danger, fontWeight: '700' }}>{t('pk.needPlace')}</Text>}
+        <PlaceEditor value={place} onChange={(p) => { setPlaceState(p); setMsg(null); }} />
+        {dirty && hasPlace(place) && (
+          <Button
+            title={t('pk.save')}
+            icon="content-save"
+            onPress={async () => {
+              try {
+                await savePlace(listing.id, place);
+                setSaved(place);
+                setMsg(t('pk.saved'));
+              } catch {
+                setMsg(t('chat.error'));
+              }
+            }}
+          />
+        )}
+        {!!msg && <Text style={{ color: msg === t('pk.saved') ? colors.success : colors.danger, fontWeight: '700' }}>{msg}</Text>}
+      </Card>
+
+      <Card style={{ gap: 10 }}>
+        <Text style={styles.h}>{t('pk.reqs')}</Text>
+        {list === null ? (
+          <ActivityIndicator color={colors.primary} />
+        ) : list.length === 0 ? (
+          <Text style={styles.muted}>{t('pk.noReqs')}</Text>
+        ) : (
+          list.map((b) => (
+            <View key={b.id} style={styles.req}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <MaterialCommunityIcons name="account" size={22} color={colors.primary} />
+                <Text style={{ flex: 1, fontWeight: '800', color: colors.text }}>{b.customerName || '—'}</Text>
+                <Text style={{ fontSize: 12.5, fontWeight: '700', color: colors.muted }}>{t(`pk.bst.${b.status}` as TKey)}</Text>
+              </View>
+              {!!b.customerPhone && (
+                <Pressable onPress={() => call(b.customerPhone)} accessibilityRole="link">
+                  <Text style={{ color: colors.primary, fontWeight: '800' }}>📞 {b.customerPhone}</Text>
+                </Pressable>
+              )}
+              {!!b.note && <Text style={styles.muted}>«{b.note}»</Text>}
+              {b.status === 'requested' && (
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <Button title={t('pk.give')} onPress={() => act(b.id, 'taken')} style={{ flex: 1 }} />
+                  <Button title={t('pk.cancel')} variant="outline" onPress={() => act(b.id, 'cancelled')} style={{ flex: 1 }} />
+                </View>
+              )}
+            </View>
+          ))
+        )}
+      </Card>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  h: { fontSize: 16, fontWeight: '900', color: colors.text },
+  muted: { color: colors.muted, fontSize: 13, lineHeight: 18 },
+  locRow: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#F0FDF4', borderRadius: radius.md, padding: 12, borderWidth: 1, borderColor: '#BBF7D0' },
+  addr: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fff', borderRadius: radius.md, padding: 12 },
+  map: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: radius.md, paddingVertical: 13 },
+  mapText: { color: '#fff', fontWeight: '800', fontSize: 15 },
+  req: { gap: 6, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 },
+});

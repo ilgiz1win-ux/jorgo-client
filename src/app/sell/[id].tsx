@@ -2,6 +2,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { OwnerPanel, RenterPanel } from '../../components/rent/RentPickup';
 import { Button, Card } from '../../components/ui';
 import { colors, radius } from '../../config/theme';
 import { useAccount } from '../../context/AccountContext';
@@ -101,7 +102,9 @@ export default function ListingView() {
           </Card>
         )}
 
-        {!mine && l.status === 'active' && (
+        {!mine && isRent && <RenterPanel listing={l} nextPath={`/sell/${l.id}`} />}
+
+        {!mine && !isRent && l.status === 'active' && (
           <View style={{ gap: 10 }}>
             <Button title={`${t('ls.call')} · ${l.phone}`} icon="phone" onPress={() => Linking.openURL(`tel:${l.phone.replace(/[^\d+]/g, '')}`).catch(() => {})} />
             <Button title="WhatsApp" icon="whatsapp" variant="whatsapp" onPress={() => openWhatsApp(t(isRent ? 'pr.waMsg' : 'ls.waMsg', { t: l.title }), digits(l.phone)).catch(() => {})} />
@@ -116,6 +119,8 @@ export default function ListingView() {
             </Pressable>
           </>
         )}
+
+        {mine && isRent && l.status !== 'rejected' && <OwnerPanel listing={l} onChanged={load} />}
 
         {mine && (
           <View style={{ gap: 10, marginTop: 6 }}>
