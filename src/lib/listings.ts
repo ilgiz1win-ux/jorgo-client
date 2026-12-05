@@ -9,6 +9,9 @@ import { localBalanceOf, localUserId, localWalletAdd } from './wallet';
 // Серверде: listings таблицасы, create_listing RPC, 'listings' бакети (037_listings.sql).
 
 export type ListingStatus = 'pending' | 'active' | 'sold' | 'hidden' | 'rejected';
+// sale — сатам; rent — партнер ижарага берет (period: күнүнө / жумасына / айына)
+export type ListingKind = 'sale' | 'rent';
+export type RentPeriod = 'day' | 'week' | 'month';
 export type Listing = {
   id: string;
   userId: string;
@@ -22,13 +25,15 @@ export type Listing = {
   fee: number;
   note: string;
   createdAt: string;
+  kind: ListingKind;
+  period?: RentPeriod;
 };
-export type ListingSettings = { free: boolean; fee: number; moderation: boolean };
-export const DEFAULT_LISTING_SETTINGS: ListingSettings = { free: true, fee: 200, moderation: true };
+export type ListingSettings = { free: boolean; fee: number; moderation: boolean; rentModeration: boolean };
+export const DEFAULT_LISTING_SETTINGS: ListingSettings = { free: true, fee: 200, moderation: true, rentModeration: true };
 export const MAX_PHOTOS = 8;
 export const MAX_VIDEO_MB = 50;
 
-type Row = { id: string; user_id: string; title: string; price: number; description: string; phone: string; photos: string[]; video: string | null; status: ListingStatus; fee: number; note: string; created_at: string };
+type Row = { id: string; user_id: string; title: string; price: number; description: string; phone: string; photos: string[]; video: string | null; status: ListingStatus; fee: number; note: string; created_at: string; kind?: ListingKind; period?: RentPeriod | null };
 const fromRow = (r: Row): Listing => ({
   id: r.id,
   userId: r.user_id,
@@ -42,10 +47,13 @@ const fromRow = (r: Row): Listing => ({
   fee: r.fee ?? 0,
   note: r.note ?? '',
   createdAt: r.created_at,
+  kind: r.kind ?? 'sale',
+  period: r.period ?? undefined,
 });
 
 const L_LIST = 'jorgo.local.listings';
 const L_SET = 'jorgo.local.listingSettings';
+export const L_GPS = 'jorgo.local.listingGps';
 const read = async <T,>(k: string, d: T): Promise<T> => {
   try {
     const v = await AsyncStorage.getItem(k);
@@ -62,22 +70,23 @@ export async function getListingSettings(): Promise<ListingSettings> {
     free: v?.free !== false,
     fee: Math.max(0, Number(v?.fee) || DEFAULT_LISTING_SETTINGS.fee),
     moderation: v?.moderation !== false,
+    rentModeration: v?.rentModeration !== false,
   });
   if (!supabase) return norm(await read<Partial<ListingSettings> | null>(L_SET, null));
   const { data } = await supabase.from('settings').select('value').eq('key', 'listings').maybeSingle();
   return norm(data?.value as Partial<ListingSettings> | null);
 }
 export async function saveListingSettings(s: ListingSettings): Promise<void> {
-  const v = { free: s.free, fee: Math.max(0, Math.round(s.fee)), moderation: s.moderation };
+  const v = { free: s.free, fee: Math.max(0, Math.round(s.fee)), moderation: s.moderation, rentModeration: s.rentModeration };
   if (!supabase) return write(L_SET, v);
   const { error } = await supabase.from('settings').upsert({ key: 'listings', value: v });
   if (error) throw error;
 }
 
 // ---------- Окуу ----------
-export async function fetchListings(): Promise<Listing[]> {
-  if (!supabase) return (await read<Listing[]>(L_LIST, [])).filter((l) => l.status === 'active' || l.status === 'sold').sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const { data, error } = await supabase.from('listings').select('*').in('status', ['active', 'sold']).order('created_at', { ascending: false }).limit(100);
+export async function fetchListings(kind: ListingKind = 'sale'): Promise<Listing[]> {
+  if (!supabase) return (await read<Listing[]>(L_LIST, [])).filter((l) => (l.kind ?? 'sale') === kind && (l.status === 'active' || l.status === 'sold')).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const { data, error } = await supabase.from('listings').select('*').eq('kind', kind).in('status', ['active', 'sold']).order('created_at', { ascending: false }).limit(100);
   if (error) throw error;
   return (data as Row[]).map(fromRow).sort((a, b) => Number(a.status === 'sold') - Number(b.status === 'sold'));
 }
@@ -163,19 +172,26 @@ export async function uploadListingMedia(userId: string, m: PickedMedia): Promis
 }
 
 // ---------- Жарыя берүү ----------
-export type CreateResult = { ok: true; id: string; status: ListingStatus } | { ok: false; error: 'login' | 'balance' | 'blocked' | 'too_many' | 'disabled' | 'error'; message?: string };
+export type CreateResult = { ok: true; id: string; status: ListingStatus } | { ok: false; error: 'login' | 'gps' | 'balance' | 'blocked' | 'too_many' | 'disabled' | 'error'; message?: string };
 
-export async function createListing(input: { title: string; price: number; description: string; phone: string; photos: string[]; video?: string }): Promise<CreateResult> {
+export async function createListing(input: { title: string; price: number; description: string; phone: string; photos: string[]; video?: string; kind?: ListingKind; period?: RentPeriod; gps?: string }): Promise<CreateResult> {
+  const kind: ListingKind = input.kind ?? 'sale';
+  const { gps, ...rest } = input;
+  // Ижарага берүүдө GPS трекердин номери милдеттүү (кеминде 5 цифра)
+  if (kind === 'rent' && (gps ?? '').replace(/\D/g, '').length < 5) return { ok: false, error: 'gps' };
   if (!supabase) {
     const uid = await localUserId();
     if (!uid) return { ok: false, error: 'login' };
-    if (!(await fetchSections()).sell.enabled) return { ok: false, error: 'disabled' };
+    const sec = await fetchSections();
+    if (!(kind === 'rent' ? sec.partnerRent.enabled : sec.sell.enabled)) return { ok: false, error: 'disabled' };
     const cfg = await getListingSettings();
     const fee = cfg.free ? 0 : cfg.fee;
     if (fee > 0 && (await localBalanceOf(uid)) < fee) return { ok: false, error: 'balance' };
     const all = await read<Listing[]>(L_LIST, []);
-    const l: Listing = { id: newId('ls'), userId: uid, ...input, status: cfg.moderation ? 'pending' : 'active', fee, note: '', createdAt: new Date().toISOString() };
+    const modr = kind === 'rent' ? cfg.rentModeration : cfg.moderation;
+    const l: Listing = { id: newId('ls'), userId: uid, ...rest, kind, period: kind === 'rent' ? (input.period ?? 'day') : undefined, status: modr ? 'pending' : 'active', fee, note: '', createdAt: new Date().toISOString() };
     await write(L_LIST, [l, ...all]);
+    if (kind === 'rent') await write(L_GPS, { ...(await read<Record<string, string>>(L_GPS, {})), [l.id]: (gps ?? '').trim() });
     if (fee > 0) await localWalletAdd(uid, -fee, 'adjust', `Жарыя: ${input.title}`);
     return { ok: true, id: l.id, status: l.status };
   }
@@ -186,14 +202,18 @@ export async function createListing(input: { title: string; price: number; descr
     p_phone: input.phone,
     p_photos: input.photos,
     p_video: input.video ?? null,
+    p_kind: kind,
+    p_period: kind === 'rent' ? (input.period ?? 'day') : null,
+    p_gps: kind === 'rent' ? (gps ?? '').trim() : null,
   });
   if (error) {
     const m = error.message;
     if (/login_required/.test(m)) return { ok: false, error: 'login' };
+    if (/gps_required/.test(m)) return { ok: false, error: 'gps' };
     if (/low_balance/.test(m)) return { ok: false, error: 'balance' };
     if (/blocked/.test(m)) return { ok: false, error: 'blocked' };
     if (/too_many/.test(m)) return { ok: false, error: 'too_many' };
-    if (/sell_disabled/.test(m)) return { ok: false, error: 'disabled' };
+    if (/sell_disabled|rent_partner_disabled/.test(m)) return { ok: false, error: 'disabled' };
     return { ok: false, error: 'error', message: m };
   }
   const l = await fetchListing(String(data));
@@ -220,5 +240,26 @@ export async function deleteListing(id: string): Promise<void> {
     return;
   }
   const { error } = await supabase.from('listings').delete().eq('id', id);
+  if (error) throw error;
+}
+
+// Ижара жарыясынын GPS трекер номери — ээсине жана админге гана көрүнөт
+export async function fetchListingGps(listingId: string): Promise<string | null> {
+  if (!supabase) return (await read<Record<string, string>>(L_GPS, {}))[listingId] ?? null;
+  const { data } = await supabase.from('listing_gps').select('gps_number').eq('listing_id', listingId).maybeSingle();
+  return (data?.gps_number as string | undefined) ?? null;
+}
+
+// Күндүк баа: күнүнө — баасы, жумасына — /7, айына — /30 (серверде listing_daily_price)
+export const dailyOf = (l: Pick<Listing, 'price' | 'period'>) => (l.period === 'week' ? Math.round(l.price / 7) : l.period === 'month' ? Math.round(l.price / 30) : l.price);
+
+// Ээси GPS номерин өзгөртөт (админге билдирме барат)
+export async function updateListingGps(listingId: string, gps: string): Promise<void> {
+  if (gps.replace(/\D/g, '').length < 5) throw new Error('gps');
+  if (!supabase) {
+    await write(L_GPS, { ...(await read<Record<string, string>>(L_GPS, {})), [listingId]: gps.trim() });
+    return;
+  }
+  const { error } = await supabase.from('listing_gps').update({ gps_number: gps.trim().slice(0, 40) }).eq('listing_id', listingId);
   if (error) throw error;
 }

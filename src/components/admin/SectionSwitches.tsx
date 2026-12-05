@@ -10,6 +10,7 @@ import { OutcallSwitch } from './OutcallSwitch';
 const ROWS: { key: SectionKey; title: string; icon: IconName; offIcon: IconName; on: string; off: string; ph: string }[] = [
   { key: 'repair', title: 'Оңдоо (точкага алып келүү)', icon: 'wrench', offIcon: 'wrench-clock', on: 'Кардарлар точкага оңдоого жазыла алат.', off: 'Кардарлар оңдоого жазыла албайт.', ph: 'Мисалы: Майрам күндөрү оңдоо жок' },
   { key: 'rent', title: 'Ижара', icon: 'bicycle-electric', offIcon: 'bicycle', on: 'Кардарлар велосипед ижарага ала алат.', off: 'Жаңы ижара өтүнмөлөрү кабыл алынбайт.', ph: 'Мисалы: Бош велосипед жок, 10-декабрдан кайра' },
+  { key: 'partnerRent', title: 'Партнерлордун ижарасы (жарыя)', icon: 'handshake', offIcon: 'handshake-outline', on: 'Партнерлор велосипедин ижарага бере алат, кардарлар «Ижара» бетинде көрөт.', off: 'Партнерлордун ижарасы колдонмодон жашырылат.', ph: '' },
   { key: 'sell', title: 'Велосипед сатуу (жарыялар)', icon: 'tag-heart', offIcon: 'tag-off', on: 'Кардарлар жарыя бере алат.', off: 'Жаңы жарыя берилбейт (мурункулары көрүнө берет).', ph: 'Мисалы: Бөлүм жаңыланып жатат' },
 ];
 
@@ -51,7 +52,7 @@ export function SectionSwitches() {
               </View>
               <Switch value={on} disabled={busy === r.key} onValueChange={(v) => save(r.key, v)} trackColor={{ true: colors.success, false: colors.border }} accessibilityLabel={r.title} />
             </View>
-            {!on && r.key !== 'repair' && (
+            {!on && r.key !== 'repair' && r.key !== 'partnerRent' && (
               <View style={{ gap: 6 }}>
                 <Text style={styles.sub}>Себеп (бул бөлүмдү эски шилтеме менен ачкан кардарга көрүнөт, милдеттүү эмес):</Text>
                 <TextInput value={note} onChangeText={(v) => setDrafts((d) => ({ ...d, [r.key]: v }))} placeholder={r.ph} placeholderTextColor={colors.muted} style={styles.input} maxLength={300} />

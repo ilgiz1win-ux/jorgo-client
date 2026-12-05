@@ -1,10 +1,12 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { Card, Chip } from '../../components/ui';
 import { colors, radius } from '../../config/theme';
 import { formatPrice } from '../../lib/format';
-import { deleteListing, fetchAllListings, getListingSettings, Listing, ListingSettings, ListingStatus, saveListingSettings, setListingStatus } from '../../lib/listings';
+import { Booking, fetchListingBookings } from '../../lib/rentPickup';
+import { deleteListing, fetchAllListings, fetchListingGps, getListingSettings, Listing, ListingSettings, ListingStatus, saveListingSettings, setListingStatus } from '../../lib/listings';
 
 const LABEL: Record<ListingStatus, string> = { pending: '⏳ Текшерүүдө', active: '🟢 Сатыкта', sold: '✅ Сатылды', hidden: '🙈 Жашырылган', rejected: '❌ Четке кагылды' };
 const FILTERS: (ListingStatus | 'all')[] = ['pending', 'active', 'sold', 'hidden', 'rejected', 'all'];
@@ -81,7 +83,14 @@ export default function AdminListings() {
         )}
         <View style={styles.row}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.label}>Адегенде админ текшерет</Text>
+            <Text style={styles.label}>Партнерлордун ижара жарыялары: адегенде админ текшерет</Text>
+            <Text style={styles.sub}>{cfg?.rentModeration ? 'Ижарага берем деген жарыя сиз ырастагандан кийин чыгат.' : 'Ижара жарыясы дароо чыгат.'}</Text>
+          </View>
+          <Switch value={!!cfg?.rentModeration} disabled={!cfg} onValueChange={(v) => { if (cfg) save({ ...cfg, rentModeration: v }); }} trackColor={{ true: colors.success, false: colors.border }} />
+        </View>
+        <View style={styles.row}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.label}>Сатуу жарыялары: адегенде админ текшерет</Text>
             <Text style={styles.sub}>{cfg?.moderation ? 'Жаңы жарыя сиз ырастагандан кийин чыгат.' : 'Жарыя дароо чыгат (кийин жашырсаңыз болот).'}</Text>
           </View>
           <Switch value={!!cfg?.moderation} disabled={!cfg} onValueChange={(v) => { if (cfg) save({ ...cfg, moderation: v }); }} trackColor={{ true: colors.success, false: colors.border }} />
@@ -116,14 +125,16 @@ export default function AdminListings() {
               )}
             </ScrollView>
             <View style={styles.row}>
-              <Text style={{ flex: 1, fontSize: 16, fontWeight: '900', color: colors.text }}>{l.title}</Text>
-              <Text style={{ fontSize: 16, fontWeight: '900', color: colors.primary }}>{formatPrice(l.price)}</Text>
+              <Text style={{ flex: 1, fontSize: 16, fontWeight: '900', color: colors.text }}>{l.kind === 'rent' ? '🔑 Ижарага: ' : '🏷 Сатуу: '}{l.title}</Text>
+              <Text style={{ fontSize: 16, fontWeight: '900', color: colors.primary }}>{formatPrice(l.price)}{l.kind === 'rent' && l.period ? ` / ${l.period === 'day' ? 'күн' : l.period === 'week' ? 'жума' : 'ай'}` : ''}</Text>
             </View>
             {!!l.description && <Text style={{ color: colors.text }}>{l.description}</Text>}
             <Text style={styles.sub}>
               {LABEL[l.status]} · 📞 {l.phone} · {new Date(l.createdAt).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
               {l.fee ? ` · акы ${l.fee} сом` : ''}
             </Text>
+            {l.kind === 'rent' && <AdminGps listingId={l.id} />}
+            {l.kind === 'rent' && <AdminBookings listingId={l.id} />}
             {l.status === 'pending' && (
               <TextInput
                 value={notes[l.id] ?? ''}
@@ -146,6 +157,40 @@ export default function AdminListings() {
   );
 }
 
+// GPS трекердин номери (ээси жазган; туура эмес болсо Jorgo жоопкерчилик албайт)
+function AdminGps({ listingId }: { listingId: string }) {
+  const [gps, setGps] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    fetchListingGps(listingId).then(setGps).catch(() => setGps(null));
+  }, [listingId]);
+  if (gps === undefined) return null;
+  return <Text style={{ fontWeight: '800', color: gps ? colors.text : colors.danger }}>📡 GPS: {gps || 'жок'}</Text>;
+}
+
+const BST: Record<Booking['status'], string> = { requested: '⏳ Күтүүдө', taken: '🚲 Ижарада', returned: '🏁 Кайтарылды', refused: '🙅 Баш тартты', cancelled: '❌ Жокко чыгарылды' };
+
+// Ижара жарыясын ким брондоду. Кардардын паспорту / селфиси — админде гана (партнерге көрүнбөйт).
+function AdminBookings({ listingId }: { listingId: string }) {
+  const [list, setList] = useState<Booking[] | null>(null);
+  useEffect(() => {
+    fetchListingBookings(listingId).then(setList).catch(() => setList([]));
+  }, [listingId]);
+  if (!list?.length) return null;
+  return (
+    <View style={styles.bk}>
+      <Text style={{ fontWeight: '900', color: colors.text }}>🔑 Брондоолор ({list.length})</Text>
+      {list.map((b) => (
+        <Pressable key={b.id} style={styles.row} onPress={() => router.push({ pathname: '/admin/customer/[id]', params: { id: b.userId } })} accessibilityRole="button">
+          <MaterialCommunityIcons name="card-account-details-outline" size={20} color={colors.primary} />
+          <Text style={{ flex: 1, color: colors.text, fontWeight: '700' }}>{b.customerName || 'Кардар'}</Text>
+          <Text style={styles.sub}>{BST[b.status]}</Text>
+          <Text style={{ color: colors.primary, fontWeight: '800', fontSize: 12.5 }}>Документтер ›</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
 function Btn({ title, color, onPress }: { title: string; color: string; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} style={[styles.btn, { backgroundColor: color }]} accessibilityRole="button">
@@ -165,4 +210,5 @@ const styles = StyleSheet.create({
   vid: { backgroundColor: '#111827', alignItems: 'center', justifyContent: 'center' },
   note: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 10, color: colors.text, backgroundColor: '#fff' },
   btn: { borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 10 },
+  bk: { gap: 8, backgroundColor: colors.bg, borderRadius: radius.md, padding: 10 },
 });
