@@ -6,7 +6,7 @@ import { supabase } from './supabase';
 
 // Кардардын балансы: толуктоо (админ ырастайт), выезд акысы
 export type WalletSettings = { outcallFee: number; topupInfo: string };
-export type WalletTx = { id: string; createdAt: string; amount: number; kind: 'topup' | 'outcall' | 'refund' | 'adjust' | 'rent' | 'damage'; note: string };
+export type WalletTx = { id: string; createdAt: string; amount: number; kind: 'topup' | 'outcall' | 'refund' | 'adjust' | 'rent' | 'damage' | 'listing'; note: string };
 export type TopupStatus = 'new' | 'approved' | 'rejected';
 export type Topup = { id: string; createdAt: string; userId: string; code: string; amount: number; method: string; senderName: string; senderAccount: string; receipt?: string; comment: string; status: TopupStatus; name?: string; phone?: string };
 export type WalletRow = { userId: string; name: string; phone: string; balance: number; lastAt: string };
@@ -249,7 +249,7 @@ export async function adjustWallet(userId: string, amount: number, note: string)
   if (error) throw error;
 }
 
-export const TX_LABEL: Record<WalletTx['kind'], string> = { topup: '💰 Толуктоо', outcall: '🚗 Выезд', refund: '↩️ Кайтарылды', adjust: '✏️ Админ', rent: '🚲 Ижара', damage: '⚠️ Зыян' };
+export const TX_LABEL: Record<WalletTx['kind'], string> = { topup: '💰 Толуктоо', outcall: '🚗 Выезд', refund: '↩️ Кайтарылды', adjust: '✏️ Админ', rent: '🚲 Ижара', damage: '⚠️ Зыян', listing: '🏷 Жарыя' };
 export const fmtSom = (n: number) => `${(n || 0).toLocaleString('ru-RU')} сом`;
 
 // Админ: бир кардардын балансы

@@ -141,6 +141,17 @@ export default function Home() {
             );
           })}
         </View>
+        {/* Кардар өз электровелосипедин сатат: жарыя берүү */}
+        <Pressable style={styles.sell} onPress={() => router.push('/sell')} accessibilityRole="button">
+          <View style={styles.sellIcon}>
+            <MaterialCommunityIcons name="tag-heart" size={28} color="#fff" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.sellTitle}>{t('ls.tile')}</Text>
+            <Text style={styles.sellSub}>{t('ls.tileSub')}</Text>
+          </View>
+          <MaterialCommunityIcons name="chevron-right" size={26} color="#fff" />
+        </Pressable>
 
         {onSale.length > 0 && (
           <>
@@ -178,6 +189,10 @@ export default function Home() {
 }
 
 const styles = StyleSheet.create({
+  sell: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#0F766E', borderRadius: radius.lg, padding: 14 },
+  sellIcon: { width: 50, height: 50, borderRadius: 25, backgroundColor: 'rgba(255,255,255,.18)', alignItems: 'center', justifyContent: 'center' },
+  sellTitle: { color: '#fff', fontSize: 17, fontWeight: '900' },
+  sellSub: { color: '#CCFBF1', fontSize: 12.5, marginTop: 2 },
   header: { zIndex: 10, backgroundColor: colors.card, paddingHorizontal: 16, paddingBottom: 8, gap: 10, borderBottomWidth: 1, borderBottomColor: colors.border },
   headerRow: { flexDirection: 'row', alignItems: 'flex-start', zIndex: 10 },
   side: { width: 96, flexDirection: 'row', alignItems: 'center', gap: 6 },

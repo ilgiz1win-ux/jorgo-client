@@ -1,6 +1,6 @@
 import type { IconName } from '../../data/products';
 
-export type Tile = { href: '/admin/stats' | '/admin/rent-requests' | '/admin/rentals' | '/admin/rent-terms' | '/admin/notifications' | '/admin/admins' | '/admin/masters' | '/admin/broadcast' | '/admin/branches' | '/admin/orders' | '/admin/customers' | '/admin/repairs' | '/admin/applications' | '/admin/home' | '/admin/promos' | '/admin/services' | '/admin/reviews' | '/admin/gallery' | '/admin/chats' | '/admin/assistant' | '/admin/wallets' | '/admin/finance'; title: string; text: string; icon: IconName; color: string };
+export type Tile = { href: '/admin/stats' | '/admin/rent-requests' | '/admin/rentals' | '/admin/rent-terms' | '/admin/notifications' | '/admin/admins' | '/admin/masters' | '/admin/broadcast' | '/admin/branches' | '/admin/orders' | '/admin/customers' | '/admin/repairs' | '/admin/applications' | '/admin/home' | '/admin/promos' | '/admin/services' | '/admin/reviews' | '/admin/gallery' | '/admin/chats' | '/admin/assistant' | '/admin/wallets' | '/admin/finance' | '/admin/listings'; title: string; text: string; icon: IconName; color: string };
 
 // Ижара панели — дүкөндөн өзүнчө
 export const RENT_SECTIONS: Tile[] = [
@@ -17,6 +17,7 @@ export const SECTIONS: Tile[] = [
   { href: '/admin/finance', title: 'Каржы жана абал', text: 'Акча кайдан түштү, соода, ижарадагы велосипеддер', icon: 'finance', color: '#0F172A' },
   { href: '/admin/wallets', title: 'Баланс жана выезд акысы', text: 'Толуктоолорду ырастоо, баланстар, выезд баасы', icon: 'wallet', color: '#15803D' },
   { href: '/admin/orders', title: 'Заказдар', text: 'Алып кетти / отказ, экспресс жол акысы', icon: 'truck-fast', color: '#D97706' },
+  { href: '/admin/listings', title: 'Кардарлардын жарыялары', text: 'Велосипед сатуу: ырастоо, акысыз/акылуу', icon: 'tag-multiple', color: '#0F766E' },
   { href: '/admin/customers', title: 'Кардарлар', text: 'Катталгандар жана кара тизме', icon: 'account-group', color: '#334155' },
   { href: '/admin/broadcast', title: 'Билдирме жөнөтүү', text: 'Акция, арзандатуу — бардык кардарларга', icon: 'send', color: '#DB2777' },
   { href: '/admin/stats', title: 'Статистика', text: 'Канча адам кирди, кайсы точкага канча заказ', icon: 'chart-bar', color: '#111827' },

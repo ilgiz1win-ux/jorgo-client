@@ -48,6 +48,7 @@ export default function AccountMenu() {
           <MenuRow icon="wallet" label={t('w.menu', { v: balance === null ? '…' : fmtSom(balance) })} sub={t('w.menuSub')} onPress={() => router.push('/wallet')} />
           <MenuRow icon="star-outline" label={t('rv.title')} onPress={() => router.push('/review')} />
           <MenuRow icon="bicycle-electric" label={t('acc.myRents')} onPress={() => router.push('/account/rentals')} />
+          <MenuRow icon="tag-outline" label={t('ls.mine')} onPress={() => router.push({ pathname: '/sell', params: { tab: 'mine' } })} />
         </MenuGroup>
       )}
 

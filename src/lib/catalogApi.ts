@@ -253,7 +253,7 @@ export function base64ToBytes(b64: string): Uint8Array {
 // Тандалган сүрөттү жүктөйт жана анын шилтемесин кайтарат.
 // Вебде (админ панель) чоң сүрөттү 1280px'ке чейин кичирейтебиз: телефондо тез ачылат, баракча токтоп калбайт.
 const MAX_SIDE = 1280;
-async function shrinkOnWeb(base64: string, mimeType: string): Promise<{ base64: string; mimeType: string }> {
+export async function shrinkOnWeb(base64: string, mimeType: string): Promise<{ base64: string; mimeType: string }> {
   if (Platform.OS !== 'web' || typeof document === 'undefined' || mimeType.includes('gif') || mimeType.includes('svg')) return { base64, mimeType };
   try {
     const img = new window.Image();
