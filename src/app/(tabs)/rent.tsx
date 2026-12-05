@@ -15,8 +15,47 @@ import { useContent } from '../../context/ContentContext';
 import { dailyPrice, RentalBike } from '../../data/rentals';
 import { useT } from '../../i18n';
 import { MyRentalCard } from '../../components/rent/MyRentalCard';
-import { PartnerRentals } from '../../components/rent/PartnerRentals';
+import { PartnerGiveButton, usePartnerRentals } from '../../components/rent/PartnerRentals';
+import type { Listing } from '../../lib/listings';
+import { TKey } from '../../i18n';
 import { formatPrice, openWhatsApp } from '../../lib/format';
+
+// Партнердун велосипеди: Jorgo'нукундай карточка, басканда — жарыянын бети (ээсине чалуу / WhatsApp)
+function PartnerCard({ l, index }: { l: Listing; index: number }) {
+  const { t } = useT();
+  return (
+    <FadeIn delay={index * 70}>
+      <Pressable
+        style={({ pressed }) => [styles.model, pressed && { transform: [{ scale: 0.98 }] }]}
+        onPress={() => router.push({ pathname: '/sell/[id]', params: { id: l.id } })}
+        accessibilityRole="button"
+        accessibilityLabel={l.title}
+      >
+        <View style={styles.photo}>
+          <Image source={{ uri: l.photos[0] }} resizeMethod="resize" style={StyleSheet.absoluteFill} resizeMode="cover" />
+        </View>
+        <View style={styles.modelBody}>
+          <Text style={styles.brand}>{t('rent.available').toUpperCase()}</Text>
+          <Text style={styles.modelName} numberOfLines={2}>
+            {l.title}
+          </Text>
+          <Text style={styles.from}>
+            {formatPrice(l.price)}
+            {l.period ? ` / ${t(`pr.p.${l.period}` as TKey)}` : ''}
+          </Text>
+          <View style={styles.modelFoot}>
+            <View style={styles.kind}>
+              <Text style={styles.kindText}>{t('rent.kind')}</Text>
+            </View>
+            <View style={styles.arrow}>
+              <MaterialCommunityIcons name="arrow-right" size={20} color={colors.primary} />
+            </View>
+          </View>
+        </View>
+      </Pressable>
+    </FadeIn>
+  );
+}
 
 function ModelCard({ bike, index }: { bike: RentalBike; index: number }) {
   const { t } = useT();
@@ -84,6 +123,9 @@ function RentModels() {
   }, [params.bike, rentals]);
 
   const list = [...rentals].sort((a, b) => Number(b.available) - Number(a.available));
+  // Партнерлордун велосипеддери ошол эле тизмеде (бош Jorgo велосипеддеринен кийин, бош эместерден мурун)
+  const partners = usePartnerRentals();
+  const freeCount = list.filter((b) => b.available).length;
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 48 }}>
@@ -107,17 +149,23 @@ function RentModels() {
           </View>
         </View>
 
-        {list.length === 0 && (
+        {list.length === 0 && partners.length === 0 && (
           <View style={[styles.head, { flexDirection: 'column', alignItems: 'stretch', gap: 12 }]}>
             <Text style={{ color: colors.muted, textAlign: 'center' }}>{t('rent.empty')}</Text>
             <Button title={t('rent.ask')} icon="whatsapp" variant="whatsapp" onPress={() => openWhatsApp(t('msg.rent'), SHOP.rentWhatsapp).catch(() => {})} />
           </View>
         )}
-        {list.map((b, i) => (
+        {list.slice(0, freeCount).map((b, i) => (
           <ModelCard key={b.id} bike={b} index={i} />
         ))}
+        {partners.map((l, i) => (
+          <PartnerCard key={l.id} l={l} index={freeCount + i} />
+        ))}
+        {list.slice(freeCount).map((b, i) => (
+          <ModelCard key={b.id} bike={b} index={freeCount + partners.length + i} />
+        ))}
 
-        <PartnerRentals />
+        <PartnerGiveButton />
 
         <Pressable style={styles.terms} onPress={() => router.push({ pathname: '/account/info', params: { type: 'terms' } })}>
           <MaterialCommunityIcons name="file-document-outline" size={20} color={colors.primary} />
