@@ -19,8 +19,8 @@ const icon =
 // «＋ Сатуу» табы: жашыл тегерек ичинде плюс
 function SellTabIcon({ focused }: { focused: boolean; color: ColorValue; size: number }) {
   return (
-    <View style={{ width: 34, height: 34, borderRadius: 17, marginTop: -4, backgroundColor: focused ? colors.primaryDark : colors.primary, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 4, shadowOffset: { width: 0, height: 2 }, elevation: 3 }}>
-      <MaterialCommunityIcons name="plus" size={24} color="#fff" />
+    <View style={{ width: 46, height: 46, borderRadius: 23, marginTop: -16, borderWidth: 3, borderColor: '#fff', backgroundColor: focused ? colors.primaryDark : colors.primary, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 4, shadowOffset: { width: 0, height: 2 }, elevation: 3 }}>
+      <MaterialCommunityIcons name="plus" size={30} color="#fff" />
     </View>
   );
 }
