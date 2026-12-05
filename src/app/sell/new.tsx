@@ -30,6 +30,9 @@ function Form() {
   const isRent = useLocalSearchParams<{ kind?: string }>().kind === 'rent';
   const [period, setPeriod] = useState<RentPeriod>('day');
   const [place, setPlace] = useState<Place>({ address: '' });
+  const [gps, setGps] = useState('');
+  const [gpsAck, setGpsAck] = useState(false);
+  const gpsOk = gps.replace(/\D/g, '').length >= 5 && gpsAck;
   const sectionOn = isRent ? sections.partnerRent.enabled : sections.sell.enabled;
   const { profile } = useAccount();
   const [photos, setPhotos] = useState<PickedMedia[]>([]);
@@ -51,7 +54,7 @@ function Form() {
 
   const fee = cfg && !cfg.free ? cfg.fee : 0;
   const priceN = parseInt(price.replace(/\D/g, ''), 10) || 0;
-  const valid = photos.length > 0 && title.trim().length >= 3 && priceN > 0 && phone.replace(/\D/g, '').length >= 9 && (!fee || (balance ?? 0) >= fee) && (!isRent || hasPlace(place));
+  const valid = photos.length > 0 && title.trim().length >= 3 && priceN > 0 && phone.replace(/\D/g, '').length >= 9 && (!fee || (balance ?? 0) >= fee) && (!isRent || (hasPlace(place) && gpsOk));
 
   const addPhotos = async () => {
     setError(null);
@@ -88,11 +91,11 @@ function Form() {
         videoUrl = await uploadListingMedia(profile.id, video);
       }
       setBusy('…');
-      const r = await createListing({ title: title.trim(), price: priceN, description: desc.trim(), phone: phone.trim(), photos: urls, video: videoUrl, kind: isRent ? 'rent' : 'sale', period });
+      const r = await createListing({ title: title.trim(), price: priceN, description: desc.trim(), phone: phone.trim(), photos: urls, video: videoUrl, kind: isRent ? 'rent' : 'sale', period, gps: isRent ? gps : undefined });
       if (r.ok && isRent) await savePlace(r.id, place).catch(() => {});
       setBusy(null);
       if (r.ok) return setDone(r.status === 'active' ? t('ls.sentActive') : t('ls.sentPending'));
-      setError(r.error === 'balance' ? t('ls.errBalance') : r.error === 'too_many' ? t('ls.errMany') : r.error === 'disabled' ? t('sec.off.sell') : r.error === 'blocked' ? t('checkout.blocked') : r.error === 'login' ? t('acc.loginNeeded') : t('chat.error'));
+      setError(r.error === 'gps' ? t('gps.err') : r.error === 'balance' ? t('ls.errBalance') : r.error === 'too_many' ? t('ls.errMany') : r.error === 'disabled' ? t('sec.off.sell') : r.error === 'blocked' ? t('checkout.blocked') : r.error === 'login' ? t('acc.loginNeeded') : t('chat.error'));
     } catch (e) {
       setBusy(null);
       setError(e instanceof Error && e.message === 'too_big' ? t('ls.errBig') : t('chat.error'));
@@ -187,6 +190,19 @@ function Form() {
           </Card>
         )}
 
+        {isRent && (
+          <Card style={{ gap: 10 }}>
+            <Text style={styles.h}>{t('gps.title')}</Text>
+            <Text style={{ color: colors.muted, fontSize: 13, lineHeight: 18 }}>{t('gps.hint')}</Text>
+            <Field label={t('gps.label')} value={gps} onChangeText={setGps} placeholder={t('gps.ph')} keyboardType="phone-pad" maxLength={40} />
+            <Pressable style={styles.ack} onPress={() => setGpsAck((v) => !v)} accessibilityRole="checkbox" accessibilityState={{ checked: gpsAck }}>
+              <MaterialCommunityIcons name={gpsAck ? 'checkbox-marked' : 'checkbox-blank-outline'} size={24} color={gpsAck ? colors.success : colors.muted} />
+              <Text style={{ flex: 1, color: colors.text, lineHeight: 20 }}>{t('gps.ack')}</Text>
+            </Pressable>
+            <Text style={styles.warn}>{t('gps.warn')}</Text>
+          </Card>
+        )}
+
         <View style={styles.info}>
           <MaterialCommunityIcons name={fee ? 'cash' : 'gift-outline'} size={20} color="#14532D" />
           <Text style={{ flex: 1, color: '#14532D', lineHeight: 20 }}>
@@ -216,5 +232,7 @@ const styles = StyleSheet.create({
   thumb: { width: 76, height: 76, borderRadius: 12, backgroundColor: colors.bg },
   remove: { position: 'absolute', right: -6, top: -6, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.danger, alignItems: 'center', justifyContent: 'center' },
   videoRow: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.bg, borderRadius: radius.md, padding: 12 },
+  ack: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  warn: { color: '#991B1B', backgroundColor: '#FEF2F2', borderRadius: radius.md, padding: 10, fontSize: 13, lineHeight: 19, fontWeight: '700', overflow: 'hidden' },
   info: { flexDirection: 'row', gap: 8, backgroundColor: '#ECFDF5', borderRadius: radius.md, padding: 12, borderWidth: 1, borderColor: '#BBF7D0' },
 });

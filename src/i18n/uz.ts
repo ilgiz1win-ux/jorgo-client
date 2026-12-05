@@ -761,4 +761,12 @@ export const uz: Record<TKey, string> = {
   'pk.bst.taken': "✅ Berildi",
   'pk.bst.refused': "🙅 Rad etdi",
   'pk.bst.cancelled': "❌ Bekor qilindi",
+  'gps.title': "📡 GPS treker (majburiy)",
+  'gps.label': "GPS treker raqami (SIM raqami yoki IMEI) *",
+  'gps.ph': "+996 700 000 000 yoki 861234567890123",
+  'gps.hint': "Velosipedingizga GPS treker o'rnatilgan va ulangan bo'lishi kerak. GPS raqamisiz e'lon qabul qilinmaydi. Raqamni faqat admin ko'radi.",
+  'gps.ack': "GPS treker o'rnatilgan, ishlayapti va raqami to'g'ri ekanini tasdiqlayman",
+  'gps.warn': "⚠️ Noto'g'ri yoki o'ylab topilgan GPS raqami yozilsa, Jorgo (admin) hech qanday javobgarlikni olmaydi — barcha javobgarlik velosiped egasida.",
+  'gps.err': "GPS treker raqamini yozing — usiz e'lon qabul qilinmaydi.",
+  'gps.your': "📡 GPS treker raqami (faqat siz va admin ko'rasiz)",
 };

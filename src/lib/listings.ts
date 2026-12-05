@@ -53,6 +53,7 @@ const fromRow = (r: Row): Listing => ({
 
 const L_LIST = 'jorgo.local.listings';
 const L_SET = 'jorgo.local.listingSettings';
+export const L_GPS = 'jorgo.local.listingGps';
 const read = async <T,>(k: string, d: T): Promise<T> => {
   try {
     const v = await AsyncStorage.getItem(k);
@@ -171,10 +172,13 @@ export async function uploadListingMedia(userId: string, m: PickedMedia): Promis
 }
 
 // ---------- Жарыя берүү ----------
-export type CreateResult = { ok: true; id: string; status: ListingStatus } | { ok: false; error: 'login' | 'balance' | 'blocked' | 'too_many' | 'disabled' | 'error'; message?: string };
+export type CreateResult = { ok: true; id: string; status: ListingStatus } | { ok: false; error: 'login' | 'gps' | 'balance' | 'blocked' | 'too_many' | 'disabled' | 'error'; message?: string };
 
-export async function createListing(input: { title: string; price: number; description: string; phone: string; photos: string[]; video?: string; kind?: ListingKind; period?: RentPeriod }): Promise<CreateResult> {
+export async function createListing(input: { title: string; price: number; description: string; phone: string; photos: string[]; video?: string; kind?: ListingKind; period?: RentPeriod; gps?: string }): Promise<CreateResult> {
   const kind: ListingKind = input.kind ?? 'sale';
+  const { gps, ...rest } = input;
+  // Ижарага берүүдө GPS трекердин номери милдеттүү (кеминде 5 цифра)
+  if (kind === 'rent' && (gps ?? '').replace(/\D/g, '').length < 5) return { ok: false, error: 'gps' };
   if (!supabase) {
     const uid = await localUserId();
     if (!uid) return { ok: false, error: 'login' };
@@ -185,8 +189,9 @@ export async function createListing(input: { title: string; price: number; descr
     if (fee > 0 && (await localBalanceOf(uid)) < fee) return { ok: false, error: 'balance' };
     const all = await read<Listing[]>(L_LIST, []);
     const modr = kind === 'rent' ? cfg.rentModeration : cfg.moderation;
-    const l: Listing = { id: newId('ls'), userId: uid, ...input, kind, period: kind === 'rent' ? (input.period ?? 'day') : undefined, status: modr ? 'pending' : 'active', fee, note: '', createdAt: new Date().toISOString() };
+    const l: Listing = { id: newId('ls'), userId: uid, ...rest, kind, period: kind === 'rent' ? (input.period ?? 'day') : undefined, status: modr ? 'pending' : 'active', fee, note: '', createdAt: new Date().toISOString() };
     await write(L_LIST, [l, ...all]);
+    if (kind === 'rent') await write(L_GPS, { ...(await read<Record<string, string>>(L_GPS, {})), [l.id]: (gps ?? '').trim() });
     if (fee > 0) await localWalletAdd(uid, -fee, 'adjust', `Жарыя: ${input.title}`);
     return { ok: true, id: l.id, status: l.status };
   }
@@ -199,10 +204,12 @@ export async function createListing(input: { title: string; price: number; descr
     p_video: input.video ?? null,
     p_kind: kind,
     p_period: kind === 'rent' ? (input.period ?? 'day') : null,
+    p_gps: kind === 'rent' ? (gps ?? '').trim() : null,
   });
   if (error) {
     const m = error.message;
     if (/login_required/.test(m)) return { ok: false, error: 'login' };
+    if (/gps_required/.test(m)) return { ok: false, error: 'gps' };
     if (/low_balance/.test(m)) return { ok: false, error: 'balance' };
     if (/blocked/.test(m)) return { ok: false, error: 'blocked' };
     if (/too_many/.test(m)) return { ok: false, error: 'too_many' };
@@ -234,4 +241,11 @@ export async function deleteListing(id: string): Promise<void> {
   }
   const { error } = await supabase.from('listings').delete().eq('id', id);
   if (error) throw error;
+}
+
+// Ижара жарыясынын GPS трекер номери — ээсине жана админге гана көрүнөт
+export async function fetchListingGps(listingId: string): Promise<string | null> {
+  if (!supabase) return (await read<Record<string, string>>(L_GPS, {}))[listingId] ?? null;
+  const { data } = await supabase.from('listing_gps').select('gps_number').eq('listing_id', listingId).maybeSingle();
+  return (data?.gps_number as string | undefined) ?? null;
 }

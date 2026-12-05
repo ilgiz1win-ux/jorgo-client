@@ -160,3 +160,63 @@ end $$;
 drop trigger if exists listing_places_notify on public.listing_places;
 create trigger listing_places_notify before insert or update on public.listing_places
   for each row execute function public.listing_places_notify();
+
+-- 6) GPS трекер: ижарага берүүчү велосипедине GPS трекер орнотуп, анын номерин (SIM номери же IMEI) милдеттүү түрдө жазат.
+--    Номерсиз ижара жарыясы кабыл алынбайт. Номер ээсине жана админге гана көрүнөт.
+--    Туура эмес / ойдон чыгарылган номер үчүн Jorgo (админ) жоопкерчилик албайт — ээси муну ырастайт (gps_ack).
+create table if not exists public.listing_gps (
+  listing_id uuid primary key references public.listings (id) on delete cascade,
+  gps_number text not null check (char_length(gps_number) between 5 and 40),
+  gps_ack    boolean not null default true,
+  created_at timestamptz not null default now()
+);
+alter table public.listing_gps enable row level security;
+drop policy if exists "gps read" on public.listing_gps;
+create policy "gps read" on public.listing_gps for select to authenticated using (
+  public.is_admin() or exists (select 1 from public.listings l where l.id = listing_id and l.user_id = auth.uid())
+);
+
+drop function if exists public.create_listing(text, integer, text, text, text[], text, text, text);
+create or replace function public.create_listing(p_title text, p_price integer, p_description text, p_phone text, p_photos text[], p_video text default null, p_kind text default 'sale', p_period text default null, p_gps text default null)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  cfg jsonb := coalesce((select value from public.settings where key = 'listings'), '{}'::jsonb);
+  fee integer := case when coalesce((cfg->>'free')::boolean, true) then 0 else greatest(0, coalesce((cfg->>'fee')::int, 0)) end;
+  kind text := case when p_kind = 'rent' then 'rent' else 'sale' end;
+  modr boolean := public.listing_moderation(case when p_kind = 'rent' then 'rent' else 'sale' end);
+  uid uuid := auth.uid();
+  new_id uuid;
+  gps text := left(trim(coalesce(p_gps, '')), 40);
+  base text := 'https://fnrexohuaephebnxcgrs.supabase.co/storage/v1/object/public/listings/';
+begin
+  if uid is null then raise exception 'login_required'; end if;
+  if kind = 'rent' and length(regexp_replace(gps, '\D', '', 'g')) < 5 then raise exception 'gps_required'; end if;
+  if public.is_blacklisted(p_phone) then raise exception 'blocked'; end if;
+  if (select count(*) from public.listings where user_id = uid and status in ('pending', 'active')) >= 5 then raise exception 'too_many'; end if;
+  if exists (select 1 from unnest(coalesce(p_photos, '{}')) u where u not like base || uid::text || '/%' and u not like 'data:%')
+     or (p_video is not null and p_video not like base || uid::text || '/%' and p_video not like 'data:%') then
+    raise exception 'bad_media';
+  end if;
+  if fee > 0 and public.wallet_balance_of(uid) < fee then raise exception 'low_balance'; end if;
+  insert into public.listings (user_id, title, price, description, phone, photos, video, status, fee, kind, period)
+  values (uid, trim(p_title), p_price, trim(coalesce(p_description, '')), trim(p_phone), p_photos, nullif(p_video, ''),
+    case when modr then 'pending' else 'active' end, fee, kind, case when kind = 'rent' then coalesce(p_period, 'day') end)
+  returning id into new_id;
+  if kind = 'rent' then
+    insert into public.listing_gps (listing_id, gps_number) values (new_id, gps);
+  end if;
+  if fee > 0 then
+    insert into public.wallet_tx (user_id, amount, kind, note) values (uid, -fee, 'listing', 'Жарыя: ' || left(trim(p_title), 60));
+  end if;
+  perform public.notify_admins(
+    case when kind = 'rent' then (case when modr then 'Партнер ижарага берет — текшерүүгө' else 'Партнердун ижара жарыясы чыкты' end)
+         else (case when modr then 'Жаңы жарыя текшерүүгө' else 'Жаңы жарыя чыкты' end) end,
+    left(trim(p_title), 80) || ' · ' || p_price || ' сом' || case when kind = 'rent' then ' · GPS ' || gps else '' end, '/admin/listings');
+  return new_id;
+end $$;
+revoke all on function public.create_listing(text, integer, text, text, text[], text, text, text, text) from public, anon;
+grant execute on function public.create_listing(text, integer, text, text, text[], text, text, text, text) to authenticated;

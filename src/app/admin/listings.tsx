@@ -6,7 +6,7 @@ import { Card, Chip } from '../../components/ui';
 import { colors, radius } from '../../config/theme';
 import { formatPrice } from '../../lib/format';
 import { Booking, fetchListingBookings } from '../../lib/rentPickup';
-import { deleteListing, fetchAllListings, getListingSettings, Listing, ListingSettings, ListingStatus, saveListingSettings, setListingStatus } from '../../lib/listings';
+import { deleteListing, fetchAllListings, fetchListingGps, getListingSettings, Listing, ListingSettings, ListingStatus, saveListingSettings, setListingStatus } from '../../lib/listings';
 
 const LABEL: Record<ListingStatus, string> = { pending: '⏳ Текшерүүдө', active: '🟢 Сатыкта', sold: '✅ Сатылды', hidden: '🙈 Жашырылган', rejected: '❌ Четке кагылды' };
 const FILTERS: (ListingStatus | 'all')[] = ['pending', 'active', 'sold', 'hidden', 'rejected', 'all'];
@@ -133,6 +133,7 @@ export default function AdminListings() {
               {LABEL[l.status]} · 📞 {l.phone} · {new Date(l.createdAt).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
               {l.fee ? ` · акы ${l.fee} сом` : ''}
             </Text>
+            {l.kind === 'rent' && <AdminGps listingId={l.id} />}
             {l.kind === 'rent' && <AdminBookings listingId={l.id} />}
             {l.status === 'pending' && (
               <TextInput
@@ -154,6 +155,16 @@ export default function AdminListings() {
       )}
     </ScrollView>
   );
+}
+
+// GPS трекердин номери (ээси жазган; туура эмес болсо Jorgo жоопкерчилик албайт)
+function AdminGps({ listingId }: { listingId: string }) {
+  const [gps, setGps] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    fetchListingGps(listingId).then(setGps).catch(() => setGps(null));
+  }, [listingId]);
+  if (gps === undefined) return null;
+  return <Text style={{ fontWeight: '800', color: gps ? colors.text : colors.danger }}>📡 GPS: {gps || 'жок'}</Text>;
 }
 
 const BST: Record<Booking['status'], string> = { requested: '⏳ Күтүүдө', taken: '✅ Берилди', refused: '🙅 Баш тартты', cancelled: '❌ Жокко чыгарылды' };

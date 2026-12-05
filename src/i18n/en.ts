@@ -761,4 +761,12 @@ export const en: Record<TKey, string> = {
   'pk.bst.taken': "✅ Handed over",
   'pk.bst.refused': "🙅 Declined",
   'pk.bst.cancelled': "❌ Cancelled",
+  'gps.title': "📡 GPS tracker (required)",
+  'gps.label': "GPS tracker number (SIM number or IMEI) *",
+  'gps.ph': "+996 700 000 000 or 861234567890123",
+  'gps.hint': "A GPS tracker must be installed and connected on your bike. Listings without a GPS number are not accepted. Only the admin sees the number.",
+  'gps.ack': "I confirm the GPS tracker is installed, working and the number is correct",
+  'gps.warn': "⚠️ If a wrong or made-up GPS number is given, Jorgo (the admin) takes no responsibility — the bike owner is fully responsible.",
+  'gps.err': "Enter the GPS tracker number — listings without it are not accepted.",
+  'gps.your': "📡 GPS tracker number (only you and the admin see it)",
 };

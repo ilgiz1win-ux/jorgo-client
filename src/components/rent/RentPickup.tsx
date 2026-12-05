@@ -6,7 +6,7 @@ import { colors, radius } from '../../config/theme';
 import { docsReady, useAccount } from '../../context/AccountContext';
 import { TKey, useT } from '../../i18n';
 import { openWhatsApp } from '../../lib/format';
-import { Listing, setListingStatus } from '../../lib/listings';
+import { fetchListingGps, Listing, setListingStatus } from '../../lib/listings';
 import { getLocationOnce } from '../../lib/rentRequests';
 import { Booking, bookListing, fetchListingBookings, fetchMyBooking, getPlace, googleMapsLink, hasPlace, Place, savePlace, setBookingStatus, twoGisLink } from '../../lib/rentPickup';
 import { Button, Card, Field } from '../ui';
@@ -197,6 +197,7 @@ export function OwnerPanel({ listing, onChanged }: { listing: Listing; onChanged
   const [saved, setSaved] = useState<Place | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [list, setList] = useState<Booking[] | null>(null);
+  const [gps, setGps] = useState<string | null>(null);
 
   const load = useCallback(() => {
     fetchListingBookings(listing.id).then(setList).catch(() => setList([]));
@@ -208,6 +209,7 @@ export function OwnerPanel({ listing, onChanged }: { listing: Listing; onChanged
         setSaved(p);
       })
       .catch(() => {});
+    fetchListingGps(listing.id).then(setGps).catch(() => {});
     load();
   }, [listing.id, load]);
 
@@ -242,6 +244,13 @@ export function OwnerPanel({ listing, onChanged }: { listing: Listing; onChanged
         )}
         {!!msg && <Text style={{ color: msg === t('pk.saved') ? colors.success : colors.danger, fontWeight: '700' }}>{msg}</Text>}
       </Card>
+
+      {!!gps && (
+        <Card style={{ gap: 4 }}>
+          <Text style={styles.muted}>{t('gps.your')}</Text>
+          <Text style={[styles.h, { fontSize: 18 }]}>{gps}</Text>
+        </Card>
+      )}
 
       <Card style={{ gap: 10 }}>
         <Text style={styles.h}>{t('pk.reqs')}</Text>
