@@ -707,4 +707,7 @@ export const en: Record<TKey, string> = {
   'ls.st.rejected': "❌ Rejected",
   'ls.safety': "Inspect the bike and its papers before buying. Jorgo is not the seller — a customer posted this listing.",
   'ls.checkCta': "🔧 Get it checked at Jorgo before buying",
+  'sec.off.repair': "Repairs are temporarily unavailable",
+  'sec.off.rent': "Rentals are temporarily unavailable",
+  'sec.off.sell': "Posting listings is temporarily unavailable",
 };

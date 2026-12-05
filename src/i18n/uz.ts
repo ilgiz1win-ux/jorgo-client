@@ -707,4 +707,7 @@ export const uz: Record<TKey, string> = {
   'ls.st.rejected': "❌ Rad etildi",
   'ls.safety': "Sotib olishdan oldin velosipedni ko'rib, hujjatlarini tekshiring. Jorgo sotuvchi emas — e'lonni mijoz bergan.",
   'ls.checkCta': "🔧 Sotib olishdan oldin Jorgo'da tekshiring",
+  'sec.off.repair': "Ta'mirlash vaqtincha mavjud emas",
+  'sec.off.rent': "Ijara vaqtincha mavjud emas",
+  'sec.off.sell': "E'lon berish vaqtincha mavjud emas",
 };

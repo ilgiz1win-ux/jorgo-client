@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
 import { base64ToBytes, newId, shrinkOnWeb } from './catalogApi';
+import { fetchSections } from './contentApi';
 import { supabase } from './supabase';
 import { localBalanceOf, localUserId, localWalletAdd } from './wallet';
 
@@ -162,12 +163,13 @@ export async function uploadListingMedia(userId: string, m: PickedMedia): Promis
 }
 
 // ---------- Жарыя берүү ----------
-export type CreateResult = { ok: true; id: string; status: ListingStatus } | { ok: false; error: 'login' | 'balance' | 'blocked' | 'too_many' | 'error'; message?: string };
+export type CreateResult = { ok: true; id: string; status: ListingStatus } | { ok: false; error: 'login' | 'balance' | 'blocked' | 'too_many' | 'disabled' | 'error'; message?: string };
 
 export async function createListing(input: { title: string; price: number; description: string; phone: string; photos: string[]; video?: string }): Promise<CreateResult> {
   if (!supabase) {
     const uid = await localUserId();
     if (!uid) return { ok: false, error: 'login' };
+    if (!(await fetchSections()).sell.enabled) return { ok: false, error: 'disabled' };
     const cfg = await getListingSettings();
     const fee = cfg.free ? 0 : cfg.fee;
     if (fee > 0 && (await localBalanceOf(uid)) < fee) return { ok: false, error: 'balance' };
@@ -191,6 +193,7 @@ export async function createListing(input: { title: string; price: number; descr
     if (/low_balance/.test(m)) return { ok: false, error: 'balance' };
     if (/blocked/.test(m)) return { ok: false, error: 'blocked' };
     if (/too_many/.test(m)) return { ok: false, error: 'too_many' };
+    if (/sell_disabled/.test(m)) return { ok: false, error: 'disabled' };
     return { ok: false, error: 'error', message: m };
   }
   const l = await fetchListing(String(data));

@@ -6,6 +6,7 @@ import { RequireAccount } from '../../components/account/RequireAccount';
 import { Button, Card, Field } from '../../components/ui';
 import { colors, radius } from '../../config/theme';
 import { useAccount } from '../../context/AccountContext';
+import { useContent } from '../../context/ContentContext';
 import { useT } from '../../i18n';
 import { createListing, getListingSettings, ListingSettings, MAX_PHOTOS, MAX_VIDEO_MB, PickedMedia, pickPhotos, pickVideo, takePhoto, uploadListingMedia } from '../../lib/listings';
 import { fmtSom, myBalance } from '../../lib/wallet';
@@ -21,6 +22,7 @@ export default function NewListing() {
 
 function Form() {
   const { t } = useT();
+  const { sections } = useContent();
   const { profile } = useAccount();
   const [photos, setPhotos] = useState<PickedMedia[]>([]);
   const [video, setVideo] = useState<PickedMedia | null>(null);
@@ -81,12 +83,23 @@ function Form() {
       const r = await createListing({ title: title.trim(), price: priceN, description: desc.trim(), phone: phone.trim(), photos: urls, video: videoUrl });
       setBusy(null);
       if (r.ok) return setDone(r.status === 'active' ? t('ls.sentActive') : t('ls.sentPending'));
-      setError(r.error === 'balance' ? t('ls.errBalance') : r.error === 'too_many' ? t('ls.errMany') : r.error === 'blocked' ? t('checkout.blocked') : r.error === 'login' ? t('acc.loginNeeded') : t('chat.error'));
+      setError(r.error === 'balance' ? t('ls.errBalance') : r.error === 'too_many' ? t('ls.errMany') : r.error === 'disabled' ? t('sec.off.sell') : r.error === 'blocked' ? t('checkout.blocked') : r.error === 'login' ? t('acc.loginNeeded') : t('chat.error'));
     } catch (e) {
       setBusy(null);
       setError(e instanceof Error && e.message === 'too_big' ? t('ls.errBig') : t('chat.error'));
     }
   };
+
+  if (!sections.sell.enabled && !done)
+    return (
+      <View style={{ padding: 16 }}>
+        <Card style={{ alignItems: 'center', gap: 10 }}>
+          <MaterialCommunityIcons name="tag-off" size={48} color={colors.danger} />
+          <Text style={{ fontSize: 16, fontWeight: '800', textAlign: 'center', color: colors.text }}>{t('sec.off.sell')}</Text>
+          {!!sections.sell.note && <Text style={{ color: colors.muted, textAlign: 'center' }}>{sections.sell.note}</Text>}
+        </Card>
+      </View>
+    );
 
   if (done)
     return (

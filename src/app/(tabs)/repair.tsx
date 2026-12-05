@@ -25,8 +25,10 @@ import { track } from '../../lib/analytics';
 export default function Repair() {
   const { t } = useT();
   const { services: SERVICES } = useCatalog();
-  const { gallery, masters, outcall: outcallCfg } = useContent();
+  const { gallery, masters, outcall: outcallCfg, sections } = useContent();
   const outcallOn = outcallCfg.enabled;
+  // Админ «Оңдоо» бөлүмүн (точкага алып келүү) өчүрсө
+  const shopOn = sections.repair.enabled;
   const [masterId, setMasterId] = useState<string | null>(null);
   const master = masters.find((m) => m.id === masterId);
   // «Биздин мастерлер» барагынан мастер тандалып келсе
@@ -36,8 +38,9 @@ export default function Repair() {
   useEffect(() => {
     if (params.mode === 'shop' || params.mode === 'outcall') setMode(params.mode);
   }, [params.mode]);
-  // Админ выездди өчүрсө — точка жолу гана
-  const mode = outcallOn ? pickedMode : 'shop';
+  // Админ бир жолду өчүрсө — экинчиси гана (экөө тең өчүк болсо, заказ берилбейт)
+  const mode = !outcallOn ? 'shop' : !shopOn ? 'outcall' : pickedMode;
+  const modeOff = (mode === 'outcall' && !outcallOn) || (mode === 'shop' && !shopOn);
   useEffect(() => {
     if (params.master && masters.some((m) => m.id === params.master)) chooseMaster(params.master);
   }, [params.master, masters.length]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -52,7 +55,7 @@ export default function Repair() {
   const outcall = mode === 'outcall';
   const shownMasters = outcall ? masters.filter((m) => m.outcall) : masters;
   const switchMode = (m: 'outcall' | 'shop') => {
-    if (m === 'outcall' && !outcallOn) return;
+    if ((m === 'outcall' && !outcallOn) || (m === 'shop' && !shopOn)) return;
     setMode(m);
     if (m === 'outcall' && master && !master.outcall) setMasterId(null);
     setError(null);
@@ -157,7 +160,7 @@ export default function Repair() {
       return;
     }
     if (res === 'disabled') {
-      setError(t('rm.outcallOff'));
+      setError(outcall ? t('rm.outcallOff') : t('sec.off.repair'));
       return;
     }
     if (res === 'balance') {
@@ -187,16 +190,25 @@ export default function Repair() {
         <View style={{ flexDirection: 'row', gap: 10 }}>
           {(['outcall', 'shop'] as const).map((m) => {
             const on = mode === m;
-            const off = m === 'outcall' && !outcallOn;
+            const off = (m === 'outcall' && !outcallOn) || (m === 'shop' && !shopOn);
             return (
               <Pressable key={m} onPress={() => switchMode(m)} disabled={off} style={[styles.mode, on && styles.modeOn, off && { opacity: 0.55 }]} accessibilityRole="tab" accessibilityState={{ selected: on, disabled: off }}>
-                <MaterialCommunityIcons name={m === 'outcall' ? (off ? 'car-off' : 'car-side') : 'store'} size={30} color={on ? '#fff' : off ? colors.muted : colors.primary} />
+                <MaterialCommunityIcons name={m === 'outcall' ? (off ? 'car-off' : 'car-side') : off ? 'store-off' : 'store'} size={30} color={on ? '#fff' : off ? colors.muted : colors.primary} />
                 <Text style={[styles.modeTitle, on && { color: '#fff' }, off && { color: colors.muted }]}>{m === 'outcall' ? t('rm.outcall') : t('rm.shop')}</Text>
                 <Text style={[styles.modeSub, on && { color: colors.primarySoft }]}>{off ? t('rm.outcallPaused') : m === 'outcall' ? t('rm.outcallSub') : t('rm.shopSub')}</Text>
               </Pressable>
             );
           })}
         </View>
+        {!shopOn && (
+          <View style={styles.offNote}>
+            <MaterialCommunityIcons name="store-off" size={20} color="#991B1B" />
+            <Text style={{ flex: 1, color: '#7F1D1D', fontWeight: '700', lineHeight: 20 }}>
+              {t('sec.off.repair')}
+              {sections.repair.note ? `\n${sections.repair.note}` : ''}
+            </Text>
+          </View>
+        )}
         {!outcallOn && (
           <View style={styles.offNote}>
             <MaterialCommunityIcons name="car-off" size={20} color="#991B1B" />
@@ -351,7 +363,7 @@ export default function Repair() {
               )}
             </View>
             {error && <Text style={{ color: colors.danger, textAlign: 'center', fontWeight: '600' }}>{error}</Text>}
-            <Button title={outcall ? t('rm.submitOutcall') : t('rm.submitShop')} icon="check-circle" disabled={!valid || sending} onPress={submit} />
+            <Button title={outcall ? t('rm.submitOutcall') : t('rm.submitShop')} icon="check-circle" disabled={!valid || sending || modeOff} onPress={submit} />
             <Button title={t('repair.call')} icon="phone" variant="outline" onPress={callShop} />
           </Card>
         )}

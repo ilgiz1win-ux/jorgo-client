@@ -5,6 +5,7 @@ import { ActivityIndicator, Image, Pressable, RefreshControl, ScrollView, StyleS
 import { Chip } from '../../components/ui';
 import { colors, radius } from '../../config/theme';
 import { useAccount } from '../../context/AccountContext';
+import { useContent } from '../../context/ContentContext';
 import { TKey, useT } from '../../i18n';
 import { formatPrice } from '../../lib/format';
 import { fetchListings, fetchMyListings, getListingSettings, Listing, ListingSettings } from '../../lib/listings';
@@ -13,6 +14,8 @@ import { fetchListings, fetchMyListings, getListingSettings, Listing, ListingSet
 export default function SellList() {
   const { t } = useT();
   const { profile } = useAccount();
+  const { sections } = useContent();
+  const sellOn = sections.sell.enabled;
   const params = useLocalSearchParams<{ tab?: string }>();
   const [tab, setTab] = useState<'all' | 'mine'>(params.tab === 'mine' ? 'mine' : 'all');
   const [items, setItems] = useState<Listing[] | null>(null);
@@ -34,15 +37,15 @@ export default function SellList() {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }} refreshControl={<RefreshControl refreshing={false} onRefresh={load} />}>
-      <Pressable style={styles.cta} onPress={() => router.push('/sell/new')} accessibilityRole="button">
+      <Pressable style={[styles.cta, !sellOn && { backgroundColor: '#64748B' }]} disabled={!sellOn} onPress={() => router.push('/sell/new')} accessibilityRole="button">
         <View style={styles.ctaIcon}>
           <MaterialCommunityIcons name="camera-plus" size={28} color="#fff" />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.ctaTitle}>{t('ls.new')}</Text>
-          <Text style={styles.ctaSub}>{t('ls.tileSub')}</Text>
+          <Text style={styles.ctaSub}>{sellOn ? t('ls.tileSub') : t('sec.off.sell') + (sections.sell.note ? ` · ${sections.sell.note}` : '')}</Text>
         </View>
-        {cfg?.free && <Text style={styles.free}>{t('ls.free')}</Text>}
+        {sellOn && cfg?.free && <Text style={styles.free}>{t('ls.free')}</Text>}
       </Pressable>
 
       <View style={{ flexDirection: 'row', gap: 8 }}>

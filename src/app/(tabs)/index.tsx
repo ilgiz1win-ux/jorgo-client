@@ -38,7 +38,7 @@ export default function Home() {
   const insets = useSafeAreaInsets();
   const { t } = useT();
   const { products, promos, loading, refresh } = useCatalog();
-  const { settings, reviews, rentals, refreshContent, outcall } = useContent();
+  const { settings, reviews, rentals, refreshContent, outcall, sections } = useContent();
   // Дүкөндүн коңгуроосу: жалпы жаңылыктар гана
   const unread = useUnread(true, true, false);
   // Башкы бетте 8 товар жетиштүү (калганы — каталогдо); көп сүрөт телефонду жайлатат
@@ -123,11 +123,11 @@ export default function Home() {
         <View style={styles.cats}>
           {HOME_TILES.map((c) => {
             // Админ выездди өчүрсө — плитка калат, бирок «убактылуу жеткиликсиз» деп көрүнөт
-            const off = c.key === 'outcall' && !outcall.enabled;
+            const off = (c.key === 'outcall' && !outcall.enabled) || (c.key === 'repair' && !sections.repair.enabled) || (c.key === 'rent' && !sections.rent.enabled);
             return (
               <Pressable key={c.key} style={[styles.cat, off && { opacity: 0.6 }]} onPress={() => router.push(c.href as never)} accessibilityRole="button">
                 <View style={[styles.catIcon, { backgroundColor: (off ? '#94A3B8' : c.color) + '1A' }]}>
-                  <MaterialCommunityIcons name={off ? 'car-off' : c.icon} size={28} color={off ? '#64748B' : c.color} />
+                  <MaterialCommunityIcons name={off ? (c.key === 'outcall' ? 'car-off' : c.key === 'rent' ? 'key-remove' : 'wrench-clock') : c.icon} size={28} color={off ? '#64748B' : c.color} />
                 </View>
                 <Text style={styles.catText} numberOfLines={2}>
                   {t(c.label)}
@@ -142,13 +142,13 @@ export default function Home() {
           })}
         </View>
         {/* Кардар өз электровелосипедин сатат: жарыя берүү */}
-        <Pressable style={styles.sell} onPress={() => router.push('/sell')} accessibilityRole="button">
+        <Pressable style={[styles.sell, !sections.sell.enabled && { backgroundColor: '#64748B' }]} onPress={() => router.push('/sell')} accessibilityRole="button">
           <View style={styles.sellIcon}>
             <MaterialCommunityIcons name="tag-heart" size={28} color="#fff" />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.sellTitle}>{t('ls.tile')}</Text>
-            <Text style={styles.sellSub}>{t('ls.tileSub')}</Text>
+            <Text style={styles.sellSub}>{sections.sell.enabled ? t('ls.tileSub') : t('sec.off.sell')}</Text>
           </View>
           <MaterialCommunityIcons name="chevron-right" size={26} color="#fff" />
         </Pressable>

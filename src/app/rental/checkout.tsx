@@ -23,7 +23,8 @@ import { useRentRules } from '../../hooks/useRentRules';
 function Checkout() {
   const { t } = useT();
   const params = useLocalSearchParams<{ bike: string; period?: string }>();
-  const { rentals } = useContent();
+  const { rentals, sections } = useContent();
+  const rentOn = sections.rent.enabled;
   const { profile } = useAccount();
   const bike = rentals.find((b) => b.id === params.bike);
   const daily = bike ? dailyPrice(bike) : undefined;
@@ -44,7 +45,7 @@ function Checkout() {
   if (!bike || !profile) return null;
   const ready = docsReady(profile);
   const enough = balance !== null && balance >= minTotal;
-  const valid = ready && consent && bike.available && !!daily && enough && profile.fullName.trim().length > 1;
+  const valid = rentOn && ready && consent && bike.available && !!daily && enough && profile.fullName.trim().length > 1;
 
   const submit = async () => {
     if (sending) return;
@@ -75,7 +76,9 @@ function Checkout() {
           ? t('checkout.blocked')
           : m === 'rent_low_balance'
             ? t('rd.low', { v: formatPrice(minTotal) })
-            : m === 'rent_no_price'
+            : m === 'rent_disabled'
+              ? t('sec.off.rent')
+              : m === 'rent_no_price'
               ? t('rd.noPrice')
               : t('rent.error'),
       );
@@ -197,6 +200,7 @@ function Checkout() {
           <Text style={[styles.muted, { flex: 1 }]}>{t('rent.gpsNote')}</Text>
         </View>
 
+        {!rentOn && <Text style={{ color: colors.danger, fontWeight: '700' }}>{t('sec.off.rent')}{sections.rent.note ? ` · ${sections.rent.note}` : ''}</Text>}
         {error && <Text style={{ color: colors.danger }}>{error}</Text>}
         {sending ? (
           <ActivityIndicator color={colors.primary} style={{ paddingVertical: 14 }} />
