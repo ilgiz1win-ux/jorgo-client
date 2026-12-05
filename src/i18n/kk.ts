@@ -710,4 +710,5 @@ export const kk: Record<TKey, string> = {
   'sec.off.repair': "Жөндеу уақытша қолжетімсіз",
   'sec.off.rent': "Жалға алу уақытша қолжетімсіз",
   'sec.off.sell': "Хабарландыру беру уақытша қолжетімсіз",
+  'ls.tab': "Сату",
 };

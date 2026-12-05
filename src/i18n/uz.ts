@@ -710,4 +710,5 @@ export const uz: Record<TKey, string> = {
   'sec.off.repair': "Ta'mirlash vaqtincha mavjud emas",
   'sec.off.rent': "Ijara vaqtincha mavjud emas",
   'sec.off.sell': "E'lon berish vaqtincha mavjud emas",
+  'ls.tab': "Sotish",
 };

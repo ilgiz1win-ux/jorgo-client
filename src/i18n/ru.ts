@@ -724,4 +724,5 @@ export const ru: Record<TKey, string> = {
   'sec.off.repair': "Ремонт временно недоступен",
   'sec.off.rent': "Аренда временно недоступна",
   'sec.off.sell': "Подача объявлений временно недоступна",
+  'ls.tab': "Продать",
 };

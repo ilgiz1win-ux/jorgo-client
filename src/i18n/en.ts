@@ -710,4 +710,5 @@ export const en: Record<TKey, string> = {
   'sec.off.repair': "Repairs are temporarily unavailable",
   'sec.off.rent': "Rentals are temporarily unavailable",
   'sec.off.sell': "Posting listings is temporarily unavailable",
+  'ls.tab': "Sell",
 };

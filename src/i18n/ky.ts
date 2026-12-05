@@ -735,6 +735,7 @@ export const ky = {
   'sec.off.repair': "Оңдоо убактылуу жеткиликсиз",
   'sec.off.rent': "Ижара убактылуу жеткиликсиз",
   'sec.off.sell': "Жарыя берүү убактылуу жеткиликсиз",
+  'ls.tab': "Сатуу",
 };
 
 export type TKey = keyof typeof ky;
