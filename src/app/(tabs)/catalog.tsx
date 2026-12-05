@@ -8,6 +8,7 @@ import { SkeletonGrid } from '../../components/Skeleton';
 import { Chip } from '../../components/ui';
 import { colors, radius } from '../../config/theme';
 import { useCatalog } from '../../context/CatalogContext';
+import { useContent } from '../../context/ContentContext';
 import { CATEGORIES, CategoryId } from '../../data/products';
 import { useT } from '../../i18n';
 
@@ -29,6 +30,7 @@ export default function Catalog() {
   const [sort, setSort] = useState<Sort>('popular');
   const { products, loading, refresh } = useCatalog();
   const { t } = useT();
+  const { sections } = useContent();
 
   useEffect(() => {
     if (params.category) setCategory(params.category);
@@ -69,7 +71,7 @@ export default function Catalog() {
         {CATEGORIES.map((c) => (
           <Chip key={c.id} label={t(`cat.${c.id}`)} active={category === c.id} onPress={() => setCategory(c.id)} />
         ))}
-        <Chip label={`🚲 ${t('tab.rent')}`} onPress={() => router.push('/rent')} />
+        {sections.rent.enabled && <Chip label={`🚲 ${t('tab.rent')}`} onPress={() => router.push('/rent')} />}
       </ScrollView>
 
       <View style={styles.sortRow}>
