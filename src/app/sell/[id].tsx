@@ -43,6 +43,8 @@ export default function ListingView() {
   if (l === null) return <Text style={{ textAlign: 'center', marginTop: 40, color: colors.muted }}>{t('ls.empty')}</Text>;
 
   const mine = profile?.id === l.userId;
+  const isRent = l.kind === 'rent';
+  const stLabel = isRent && l.status === 'sold' ? t('pr.st.sold') : isRent && l.status === 'active' ? t('pr.st.active') : t(`ls.st.${l.status}` as TKey);
   const act = async (fn: () => Promise<void>) => {
     setBusy(true);
     try {
@@ -77,9 +79,12 @@ export default function ListingView() {
       )}
 
       <View style={{ padding: 16, gap: 12 }}>
-        {(mine || l.status !== 'active') && <Text style={styles.status}>{t(`ls.st.${l.status}` as TKey)}</Text>}
+        {(mine || l.status !== 'active') && <Text style={styles.status}>{stLabel}</Text>}
         {mine && l.status === 'rejected' && !!l.note && <Text style={{ color: colors.danger }}>{l.note}</Text>}
-        <Text style={styles.price}>{formatPrice(l.price)}</Text>
+        <Text style={styles.price}>
+          {formatPrice(l.price)}
+          {isRent && l.period ? <Text style={{ fontSize: 18, color: colors.muted }}> / {t(`pr.p.${l.period}` as TKey)}</Text> : null}
+        </Text>
         <Text style={styles.title}>{l.title}</Text>
         <Text style={styles.date}>{new Date(l.createdAt).toLocaleDateString('ru-RU')}</Text>
 
@@ -99,13 +104,13 @@ export default function ListingView() {
         {!mine && l.status === 'active' && (
           <View style={{ gap: 10 }}>
             <Button title={`${t('ls.call')} · ${l.phone}`} icon="phone" onPress={() => Linking.openURL(`tel:${l.phone.replace(/[^\d+]/g, '')}`).catch(() => {})} />
-            <Button title="WhatsApp" icon="whatsapp" variant="whatsapp" onPress={() => openWhatsApp(t('ls.waMsg', { t: l.title }), digits(l.phone)).catch(() => {})} />
+            <Button title="WhatsApp" icon="whatsapp" variant="whatsapp" onPress={() => openWhatsApp(t(isRent ? 'pr.waMsg' : 'ls.waMsg', { t: l.title }), digits(l.phone)).catch(() => {})} />
           </View>
         )}
 
         {!mine && (
           <>
-            <Text style={styles.safety}>⚠️ {t('ls.safety')}</Text>
+            <Text style={styles.safety}>⚠️ {t(isRent ? 'pr.safety' : 'ls.safety')}</Text>
             <Pressable onPress={() => router.push({ pathname: '/repair', params: { mode: 'shop' } })} accessibilityRole="link">
               <Text style={{ color: colors.primary, fontWeight: '800' }}>{t('ls.checkCta')}</Text>
             </Pressable>
@@ -118,7 +123,7 @@ export default function ListingView() {
               <ActivityIndicator color={colors.primary} />
             ) : (
               <>
-                {l.status === 'active' && <Button title={t('ls.markSold')} variant="outline" onPress={() => act(() => setListingStatus(l.id, 'sold'))} />}
+                {l.status === 'active' && <Button title={isRent ? t('pr.rented') : t('ls.markSold')} variant="outline" onPress={() => act(() => setListingStatus(l.id, 'sold'))} />}
                 {(l.status === 'sold' || l.status === 'hidden') && <Button title={t('ls.relist')} icon="refresh" variant="outline" onPress={() => act(() => setListingStatus(l.id, 'active'))} />}
                 <Button
                   title={t('ls.delete')}

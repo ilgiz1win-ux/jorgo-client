@@ -81,7 +81,14 @@ export default function AdminListings() {
         )}
         <View style={styles.row}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.label}>Адегенде админ текшерет</Text>
+            <Text style={styles.label}>Партнерлордун ижара жарыялары: адегенде админ текшерет</Text>
+            <Text style={styles.sub}>{cfg?.rentModeration ? 'Ижарага берем деген жарыя сиз ырастагандан кийин чыгат.' : 'Ижара жарыясы дароо чыгат.'}</Text>
+          </View>
+          <Switch value={!!cfg?.rentModeration} disabled={!cfg} onValueChange={(v) => { if (cfg) save({ ...cfg, rentModeration: v }); }} trackColor={{ true: colors.success, false: colors.border }} />
+        </View>
+        <View style={styles.row}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.label}>Сатуу жарыялары: адегенде админ текшерет</Text>
             <Text style={styles.sub}>{cfg?.moderation ? 'Жаңы жарыя сиз ырастагандан кийин чыгат.' : 'Жарыя дароо чыгат (кийин жашырсаңыз болот).'}</Text>
           </View>
           <Switch value={!!cfg?.moderation} disabled={!cfg} onValueChange={(v) => { if (cfg) save({ ...cfg, moderation: v }); }} trackColor={{ true: colors.success, false: colors.border }} />
@@ -116,8 +123,8 @@ export default function AdminListings() {
               )}
             </ScrollView>
             <View style={styles.row}>
-              <Text style={{ flex: 1, fontSize: 16, fontWeight: '900', color: colors.text }}>{l.title}</Text>
-              <Text style={{ fontSize: 16, fontWeight: '900', color: colors.primary }}>{formatPrice(l.price)}</Text>
+              <Text style={{ flex: 1, fontSize: 16, fontWeight: '900', color: colors.text }}>{l.kind === 'rent' ? '🔑 Ижарага: ' : '🏷 Сатуу: '}{l.title}</Text>
+              <Text style={{ fontSize: 16, fontWeight: '900', color: colors.primary }}>{formatPrice(l.price)}{l.kind === 'rent' && l.period ? ` / ${l.period === 'day' ? 'күн' : l.period === 'week' ? 'жума' : 'ай'}` : ''}</Text>
             </View>
             {!!l.description && <Text style={{ color: colors.text }}>{l.description}</Text>}
             <Text style={styles.sub}>

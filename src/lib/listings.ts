@@ -9,6 +9,9 @@ import { localBalanceOf, localUserId, localWalletAdd } from './wallet';
 // Серверде: listings таблицасы, create_listing RPC, 'listings' бакети (037_listings.sql).
 
 export type ListingStatus = 'pending' | 'active' | 'sold' | 'hidden' | 'rejected';
+// sale — сатам; rent — партнер ижарага берет (period: күнүнө / жумасына / айына)
+export type ListingKind = 'sale' | 'rent';
+export type RentPeriod = 'day' | 'week' | 'month';
 export type Listing = {
   id: string;
   userId: string;
@@ -22,13 +25,15 @@ export type Listing = {
   fee: number;
   note: string;
   createdAt: string;
+  kind: ListingKind;
+  period?: RentPeriod;
 };
-export type ListingSettings = { free: boolean; fee: number; moderation: boolean };
-export const DEFAULT_LISTING_SETTINGS: ListingSettings = { free: true, fee: 200, moderation: true };
+export type ListingSettings = { free: boolean; fee: number; moderation: boolean; rentModeration: boolean };
+export const DEFAULT_LISTING_SETTINGS: ListingSettings = { free: true, fee: 200, moderation: true, rentModeration: true };
 export const MAX_PHOTOS = 8;
 export const MAX_VIDEO_MB = 50;
 
-type Row = { id: string; user_id: string; title: string; price: number; description: string; phone: string; photos: string[]; video: string | null; status: ListingStatus; fee: number; note: string; created_at: string };
+type Row = { id: string; user_id: string; title: string; price: number; description: string; phone: string; photos: string[]; video: string | null; status: ListingStatus; fee: number; note: string; created_at: string; kind?: ListingKind; period?: RentPeriod | null };
 const fromRow = (r: Row): Listing => ({
   id: r.id,
   userId: r.user_id,
@@ -42,6 +47,8 @@ const fromRow = (r: Row): Listing => ({
   fee: r.fee ?? 0,
   note: r.note ?? '',
   createdAt: r.created_at,
+  kind: r.kind ?? 'sale',
+  period: r.period ?? undefined,
 });
 
 const L_LIST = 'jorgo.local.listings';
@@ -62,22 +69,23 @@ export async function getListingSettings(): Promise<ListingSettings> {
     free: v?.free !== false,
     fee: Math.max(0, Number(v?.fee) || DEFAULT_LISTING_SETTINGS.fee),
     moderation: v?.moderation !== false,
+    rentModeration: v?.rentModeration !== false,
   });
   if (!supabase) return norm(await read<Partial<ListingSettings> | null>(L_SET, null));
   const { data } = await supabase.from('settings').select('value').eq('key', 'listings').maybeSingle();
   return norm(data?.value as Partial<ListingSettings> | null);
 }
 export async function saveListingSettings(s: ListingSettings): Promise<void> {
-  const v = { free: s.free, fee: Math.max(0, Math.round(s.fee)), moderation: s.moderation };
+  const v = { free: s.free, fee: Math.max(0, Math.round(s.fee)), moderation: s.moderation, rentModeration: s.rentModeration };
   if (!supabase) return write(L_SET, v);
   const { error } = await supabase.from('settings').upsert({ key: 'listings', value: v });
   if (error) throw error;
 }
 
 // ---------- Окуу ----------
-export async function fetchListings(): Promise<Listing[]> {
-  if (!supabase) return (await read<Listing[]>(L_LIST, [])).filter((l) => l.status === 'active' || l.status === 'sold').sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const { data, error } = await supabase.from('listings').select('*').in('status', ['active', 'sold']).order('created_at', { ascending: false }).limit(100);
+export async function fetchListings(kind: ListingKind = 'sale'): Promise<Listing[]> {
+  if (!supabase) return (await read<Listing[]>(L_LIST, [])).filter((l) => (l.kind ?? 'sale') === kind && (l.status === 'active' || l.status === 'sold')).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const { data, error } = await supabase.from('listings').select('*').eq('kind', kind).in('status', ['active', 'sold']).order('created_at', { ascending: false }).limit(100);
   if (error) throw error;
   return (data as Row[]).map(fromRow).sort((a, b) => Number(a.status === 'sold') - Number(b.status === 'sold'));
 }
@@ -165,16 +173,19 @@ export async function uploadListingMedia(userId: string, m: PickedMedia): Promis
 // ---------- Жарыя берүү ----------
 export type CreateResult = { ok: true; id: string; status: ListingStatus } | { ok: false; error: 'login' | 'balance' | 'blocked' | 'too_many' | 'disabled' | 'error'; message?: string };
 
-export async function createListing(input: { title: string; price: number; description: string; phone: string; photos: string[]; video?: string }): Promise<CreateResult> {
+export async function createListing(input: { title: string; price: number; description: string; phone: string; photos: string[]; video?: string; kind?: ListingKind; period?: RentPeriod }): Promise<CreateResult> {
+  const kind: ListingKind = input.kind ?? 'sale';
   if (!supabase) {
     const uid = await localUserId();
     if (!uid) return { ok: false, error: 'login' };
-    if (!(await fetchSections()).sell.enabled) return { ok: false, error: 'disabled' };
+    const sec = await fetchSections();
+    if (!(kind === 'rent' ? sec.partnerRent.enabled : sec.sell.enabled)) return { ok: false, error: 'disabled' };
     const cfg = await getListingSettings();
     const fee = cfg.free ? 0 : cfg.fee;
     if (fee > 0 && (await localBalanceOf(uid)) < fee) return { ok: false, error: 'balance' };
     const all = await read<Listing[]>(L_LIST, []);
-    const l: Listing = { id: newId('ls'), userId: uid, ...input, status: cfg.moderation ? 'pending' : 'active', fee, note: '', createdAt: new Date().toISOString() };
+    const modr = kind === 'rent' ? cfg.rentModeration : cfg.moderation;
+    const l: Listing = { id: newId('ls'), userId: uid, ...input, kind, period: kind === 'rent' ? (input.period ?? 'day') : undefined, status: modr ? 'pending' : 'active', fee, note: '', createdAt: new Date().toISOString() };
     await write(L_LIST, [l, ...all]);
     if (fee > 0) await localWalletAdd(uid, -fee, 'adjust', `Жарыя: ${input.title}`);
     return { ok: true, id: l.id, status: l.status };
@@ -186,6 +197,8 @@ export async function createListing(input: { title: string; price: number; descr
     p_phone: input.phone,
     p_photos: input.photos,
     p_video: input.video ?? null,
+    p_kind: kind,
+    p_period: kind === 'rent' ? (input.period ?? 'day') : null,
   });
   if (error) {
     const m = error.message;
@@ -193,7 +206,7 @@ export async function createListing(input: { title: string; price: number; descr
     if (/low_balance/.test(m)) return { ok: false, error: 'balance' };
     if (/blocked/.test(m)) return { ok: false, error: 'blocked' };
     if (/too_many/.test(m)) return { ok: false, error: 'too_many' };
-    if (/sell_disabled/.test(m)) return { ok: false, error: 'disabled' };
+    if (/sell_disabled|rent_partner_disabled/.test(m)) return { ok: false, error: 'disabled' };
     return { ok: false, error: 'error', message: m };
   }
   const l = await fetchListing(String(data));

@@ -68,10 +68,14 @@ export function SellList() {
                     <MaterialCommunityIcons name="play-circle" size={16} color="#fff" />
                   </View>
                 )}
-                {(tab === 'mine' || l.status === 'sold') && <Text style={styles.status}>{t(`ls.st.${l.status}` as TKey)}</Text>}
+                {(tab === 'mine' || l.status === 'sold') && <Text style={styles.status}>{l.kind === 'rent' && l.status === 'sold' ? t('pr.st.sold') : l.kind === 'rent' && l.status === 'active' ? t('pr.st.active') : t(`ls.st.${l.status}` as TKey)}</Text>}
+                {l.kind === 'rent' && <Text style={styles.kind}>🔑 {t('pr.badge')}</Text>}
               </View>
               <View style={{ padding: 10, gap: 2 }}>
-                <Text style={styles.price}>{formatPrice(l.price)}</Text>
+                <Text style={styles.price}>
+                  {formatPrice(l.price)}
+                  {l.kind === 'rent' && l.period ? <Text style={{ fontSize: 12, color: colors.muted }}> / {t(`pr.p.${l.period}` as TKey)}</Text> : null}
+                </Text>
                 <Text style={styles.name} numberOfLines={2}>
                   {l.title}
                 </Text>
@@ -95,6 +99,7 @@ const styles = StyleSheet.create({
   card: { width: '47.8%', backgroundColor: colors.card, borderRadius: radius.lg, overflow: 'hidden', borderWidth: 1, borderColor: colors.border },
   photo: { width: '100%', aspectRatio: 1, backgroundColor: colors.bg },
   videoTag: { position: 'absolute', right: 8, top: 8, backgroundColor: 'rgba(0,0,0,.55)', borderRadius: 999, padding: 4 },
+  kind: { position: 'absolute', left: 8, top: 8, backgroundColor: '#0F766E', color: '#fff', fontSize: 11, fontWeight: '800', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, overflow: 'hidden' },
   status: { position: 'absolute', left: 8, bottom: 8, backgroundColor: 'rgba(255,255,255,.95)', fontSize: 11, fontWeight: '800', color: colors.text, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, overflow: 'hidden' },
   price: { fontSize: 17, fontWeight: '900', color: colors.primary },
   name: { fontSize: 13.5, fontWeight: '600', color: colors.text },

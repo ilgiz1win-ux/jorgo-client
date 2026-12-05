@@ -15,6 +15,7 @@ import { useContent } from '../../context/ContentContext';
 import { dailyPrice, RentalBike } from '../../data/rentals';
 import { useT } from '../../i18n';
 import { MyRentalCard } from '../../components/rent/MyRentalCard';
+import { PartnerRentals } from '../../components/rent/PartnerRentals';
 import { formatPrice, openWhatsApp } from '../../lib/format';
 
 function ModelCard({ bike, index }: { bike: RentalBike; index: number }) {
@@ -115,6 +116,8 @@ function RentModels() {
         {list.map((b, i) => (
           <ModelCard key={b.id} bike={b} index={i} />
         ))}
+
+        <PartnerRentals />
 
         <Pressable style={styles.terms} onPress={() => router.push({ pathname: '/account/info', params: { type: 'terms' } })}>
           <MaterialCommunityIcons name="file-document-outline" size={20} color={colors.primary} />
