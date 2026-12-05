@@ -102,7 +102,7 @@ export default function ListingView() {
           </Card>
         )}
 
-        {!mine && isRent && <RenterPanel listing={l} nextPath={`/sell/${l.id}`} />}
+        {!mine && isRent && <RenterPanel listing={l} />}
 
         {!mine && !isRent && l.status === 'active' && (
           <View style={{ gap: 10 }}>

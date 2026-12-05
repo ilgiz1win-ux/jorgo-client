@@ -2,6 +2,7 @@
 -- Кардар «Ижарага алам» басат → ээсине билдирме кетет → кардарга дарек жана 2GIS / Google Maps шилтемеси ачылат.
 -- Дарек брондогон кардарга гана көрүнөт (ээсинин жайгашкан жери баарына ачык эмес).
 -- Ээси дарек кошо элек болсо — билдирмеде суралат; ээси даректи кошкондо кардарга билдирме барат.
+-- Кардар Jorgo'нун ижарасындагыдай катталган болушу керек: аты-жөнү, телефон, селфи, паспорттун сүрөтү жана номери, 2 тууганы.
 -- Кардар барып велосипедди көрүп, жакпаса баш тарта алат (акы алынбайт). Ээси «Берилди» десе жарыя «Ижарада» болот.
 -- 039 иштетилгенден кийин иштетиңиз. Кайра иштетсе зыяны жок.
 
@@ -75,6 +76,13 @@ begin
   if l.status <> 'active' then raise exception 'not_available'; end if;
   select * into p from public.profiles where id = uid;
   if coalesce(p.phone, '') <> '' and public.is_blacklisted(p.phone) then raise exception 'blocked'; end if;
+  -- Jorgo'нун ижарасындагыдай документтер толук болушу керек
+  if p.id is null or char_length(trim(p.full_name)) < 2 or length(regexp_replace(p.phone, '\D', '', 'g')) < 9
+     or p.selfie_path is null or p.passport_path is null or char_length(trim(p.passport_no)) < 5
+     or (select count(*) from jsonb_array_elements(coalesce(p.relatives, '[]'::jsonb)) r
+         where char_length(trim(coalesce(r->>'name', ''))) > 1 and length(regexp_replace(coalesce(r->>'phone', ''), '\D', '', 'g')) >= 9) < 2 then
+    raise exception 'docs_required';
+  end if;
   if (select count(*) from public.listing_bookings where user_id = uid and status = 'requested') >= 3 then raise exception 'too_many'; end if;
   insert into public.listing_bookings (listing_id, user_id, owner_id, customer_name, customer_phone)
   values (p_listing, uid, l.user_id, coalesce(p.full_name, ''), coalesce(p.phone, ''))

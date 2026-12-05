@@ -56,7 +56,7 @@ export async function savePlace(listingId: string, p: Place): Promise<void> {
 }
 
 // ---------- Брондоо ----------
-export type BookError = 'login' | 'own' | 'not_available' | 'blocked' | 'too_many' | 'disabled' | 'error';
+export type BookError = 'login' | 'docs' | 'own' | 'not_available' | 'blocked' | 'too_many' | 'disabled' | 'error';
 export async function bookListing(listingId: string, me?: { name: string; phone: string }): Promise<{ ok: true; id: string } | { ok: false; error: BookError }> {
   if (!supabase) {
     const uid = await localUserId();
@@ -72,6 +72,7 @@ export async function bookListing(listingId: string, me?: { name: string; phone:
   if (error) {
     const m = error.message;
     if (/login_required/.test(m)) return { ok: false, error: 'login' };
+    if (/docs_required/.test(m)) return { ok: false, error: 'docs' };
     if (/own_listing/.test(m)) return { ok: false, error: 'own' };
     if (/not_available|not_found/.test(m)) return { ok: false, error: 'not_available' };
     if (/blocked/.test(m)) return { ok: false, error: 'blocked' };

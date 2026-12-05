@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, radius } from '../../config/theme';
-import { useAccount } from '../../context/AccountContext';
+import { docsReady, useAccount } from '../../context/AccountContext';
 import { TKey, useT } from '../../i18n';
 import { openWhatsApp } from '../../lib/format';
 import { Listing, setListingStatus } from '../../lib/listings';
@@ -94,7 +94,7 @@ function MapButtons({ place }: { place: Place }) {
 }
 
 // Кардар: «Ижарага алам» → дарек + карта → көрүп жакпаса баш тартуу
-export function RenterPanel({ listing, nextPath }: { listing: Listing; nextPath: string }) {
+export function RenterPanel({ listing }: { listing: Listing }) {
   const { t } = useT();
   const { profile } = useAccount();
   const [booking, setBooking] = useState<Booking | null | undefined>(undefined);
@@ -112,14 +112,15 @@ export function RenterPanel({ listing, nextPath }: { listing: Listing; nextPath:
     load();
   }, [load]);
 
+  // Jorgo'нун ижарасындагыдай: кирүү → паспорт / селфи / туугандар → брондоо
   const book = async () => {
-    if (!profile) return router.push({ pathname: '/account/login', params: { next: nextPath } });
+    if (!profile || !docsReady(profile)) return router.push({ pathname: '/sell/rent/[id]', params: { id: listing.id } });
     setBusy(true);
     setErr(null);
     const r = await bookListing(listing.id, { name: profile.fullName ?? '', phone: profile.phone ?? '' });
     setBusy(false);
     if (!r.ok) {
-      if (r.error === 'login') return router.push({ pathname: '/account/login', params: { next: nextPath } });
+      if (r.error === 'login' || r.error === 'docs') return router.push({ pathname: '/sell/rent/[id]', params: { id: listing.id } });
       return setErr(r.error === 'not_available' ? t('pk.errBusy') : r.error === 'too_many' ? t('pk.errMany') : r.error === 'blocked' ? t('checkout.blocked') : r.error === 'disabled' ? t('sec.off.rent') : t('chat.error'));
     }
     load();
