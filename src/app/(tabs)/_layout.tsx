@@ -60,11 +60,12 @@ export default function TabsLayout() {
       <Tabs.Screen name="index" options={{ title: t('tab.home'), headerShown: false, tabBarIcon: icon('home') }} />
       <Tabs.Screen name="catalog" options={{ title: t('tab.catalog'), tabBarIcon: icon('view-grid') }} />
       <Tabs.Screen name="rent" options={{ title: t('tab.rent'), headerShown: false, tabBarStyle: { display: 'none' }, tabBarIcon: icon('bicycle-electric'), href: rentOn ? undefined : null }} />
+      {/* «＋ Сатуу» ортодо: сол жагында 3 таб, оң жагында 3 таб */}
+      <Tabs.Screen name="sale" options={{ title: t('ls.tab'), headerTitle: t('ls.title'), tabBarIcon: SellTabIcon, href: sellOn ? undefined : null }} />
       <Tabs.Screen
         name="repair"
         options={{ title: outcallOn ? t('tab.outcall') : t('tab.repair'), tabBarIcon: icon(outcallOn ? 'car-side' : 'wrench'), href: outcallOn || shopOn ? undefined : null }}
       />
-      <Tabs.Screen name="sale" options={{ title: t('ls.tab'), headerTitle: t('ls.title'), tabBarIcon: SellTabIcon, href: sellOn ? undefined : null }} />
       <Tabs.Screen
         name="cart"
         options={{
