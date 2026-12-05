@@ -188,27 +188,18 @@ export default function Repair() {
           </Pressable>
         )}
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          {(['outcall', 'shop'] as const).map((m) => {
+          {(shopOn ? (['outcall', 'shop'] as const) : (['outcall'] as const)).map((m) => {
             const on = mode === m;
-            const off = (m === 'outcall' && !outcallOn) || (m === 'shop' && !shopOn);
+            const off = m === 'outcall' && !outcallOn;
             return (
               <Pressable key={m} onPress={() => switchMode(m)} disabled={off} style={[styles.mode, on && styles.modeOn, off && { opacity: 0.55 }]} accessibilityRole="tab" accessibilityState={{ selected: on, disabled: off }}>
-                <MaterialCommunityIcons name={m === 'outcall' ? (off ? 'car-off' : 'car-side') : off ? 'store-off' : 'store'} size={30} color={on ? '#fff' : off ? colors.muted : colors.primary} />
+                <MaterialCommunityIcons name={m === 'outcall' ? (off ? 'car-off' : 'car-side') : 'store'} size={30} color={on ? '#fff' : off ? colors.muted : colors.primary} />
                 <Text style={[styles.modeTitle, on && { color: '#fff' }, off && { color: colors.muted }]}>{m === 'outcall' ? t('rm.outcall') : t('rm.shop')}</Text>
                 <Text style={[styles.modeSub, on && { color: colors.primarySoft }]}>{off ? t('rm.outcallPaused') : m === 'outcall' ? t('rm.outcallSub') : t('rm.shopSub')}</Text>
               </Pressable>
             );
           })}
         </View>
-        {!shopOn && (
-          <View style={styles.offNote}>
-            <MaterialCommunityIcons name="store-off" size={20} color="#991B1B" />
-            <Text style={{ flex: 1, color: '#7F1D1D', fontWeight: '700', lineHeight: 20 }}>
-              {t('sec.off.repair')}
-              {sections.repair.note ? `\n${sections.repair.note}` : ''}
-            </Text>
-          </View>
-        )}
         {!outcallOn && (
           <View style={styles.offNote}>
             <MaterialCommunityIcons name="car-off" size={20} color="#991B1B" />

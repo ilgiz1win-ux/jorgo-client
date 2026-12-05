@@ -13,7 +13,7 @@ const ROWS: { key: SectionKey; title: string; icon: IconName; offIcon: IconName;
   { key: 'sell', title: 'Велосипед сатуу (жарыялар)', icon: 'tag-heart', offIcon: 'tag-off', on: 'Кардарлар жарыя бере алат.', off: 'Жаңы жарыя берилбейт (мурункулары көрүнө берет).', ph: 'Мисалы: Бөлүм жаңыланып жатат' },
 ];
 
-// Админ: кызматтарды убактылуу өчүрүү / кайра күйгүзүү. Өчүк кезде кардарга «Временно недоступен» жана себеби көрүнөт.
+// Админ: кызматтарды убактылуу өчүрүү / кайра күйгүзүү. Өчүк бөлүм кардардын колдонмосунан жашырылат (сервер да кабыл албайт).
 export function SectionSwitches() {
   const { sections, saveSections } = useContent();
   const [drafts, setDrafts] = useState<Partial<Record<SectionKey, string>>>({});
@@ -47,13 +47,13 @@ export function SectionSwitches() {
                 <Text style={styles.h}>
                   {r.title}: {on ? 'иштеп жатат' : 'өчүрүлгөн'}
                 </Text>
-                <Text style={styles.sub}>{on ? r.on : `${r.off} Кардарларга «Временно недоступен» деп чыгат.`}</Text>
+                <Text style={styles.sub}>{on ? r.on : `${r.off} Кардардын колдонмосунан бул бөлүм жашырылат.`}</Text>
               </View>
               <Switch value={on} disabled={busy === r.key} onValueChange={(v) => save(r.key, v)} trackColor={{ true: colors.success, false: colors.border }} accessibilityLabel={r.title} />
             </View>
-            {!on && (
+            {!on && r.key !== 'repair' && (
               <View style={{ gap: 6 }}>
-                <Text style={styles.sub}>Кардарга көрүнө турган себеп (милдеттүү эмес):</Text>
+                <Text style={styles.sub}>Себеп (бул бөлүмдү эски шилтеме менен ачкан кардарга көрүнөт, милдеттүү эмес):</Text>
                 <TextInput value={note} onChangeText={(v) => setDrafts((d) => ({ ...d, [r.key]: v }))} placeholder={r.ph} placeholderTextColor={colors.muted} style={styles.input} maxLength={300} />
                 {note.trim() !== sections[r.key].note.trim() && (
                   <Pressable onPress={() => save(r.key, false, note)} disabled={busy === r.key} style={styles.btn} accessibilityRole="button">
