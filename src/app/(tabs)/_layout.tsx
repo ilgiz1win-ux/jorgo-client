@@ -33,7 +33,6 @@ export default function TabsLayout() {
   const { sections, outcall } = useContent();
   const rentOn = sections.rent.enabled;
   const outcallOn = outcall.enabled;
-  const shopOn = sections.repair.enabled;
   const sellOn = sections.sell.enabled;
   const newJobs = useMasterNewJobs(isMaster);
   // Ижара бөлүмү дүкөндөн өзүнчө: ал жерде дүкөндүн менюсу жана WhatsApp баскычы көрүнбөйт
@@ -62,9 +61,10 @@ export default function TabsLayout() {
       <Tabs.Screen name="rent" options={{ title: t('tab.rent'), headerShown: false, tabBarStyle: { display: 'none' }, tabBarIcon: icon('bicycle-electric'), href: rentOn ? undefined : null }} />
       {/* «＋ Сатуу» ортодо: сол жагында 3 таб, оң жагында 3 таб */}
       <Tabs.Screen name="sale" options={{ title: t('ls.tab'), headerTitle: t('ls.title'), tabBarIcon: SellTabIcon, href: sellOn ? undefined : null }} />
+      {/* Выезд табы: админ выездди өчүрсө — жашырылат (оңдоого башкы беттеги «Оңдоо» плиткасынан кирет) */}
       <Tabs.Screen
         name="repair"
-        options={{ title: outcallOn ? t('tab.outcall') : t('tab.repair'), tabBarIcon: icon(outcallOn ? 'car-side' : 'wrench'), href: outcallOn || shopOn ? undefined : null }}
+        options={{ title: t('tab.outcall'), headerTitle: outcallOn ? t('tab.outcall') : t('tab.repair'), tabBarIcon: icon('car-side'), href: outcallOn ? undefined : null }}
       />
       <Tabs.Screen
         name="cart"
