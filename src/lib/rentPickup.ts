@@ -89,7 +89,7 @@ export async function fetchMyBooking(listingId: string, userId: string): Promise
   const { data } = await supabase.from('listing_bookings').select('*').eq('listing_id', listingId).eq('user_id', userId).order('created_at', { ascending: false }).limit(1).maybeSingle();
   return data ? fromRow(data as BRow) : null;
 }
-// Ээси: жарыясына келген брондоолор
+// Ээси (жана админ): жарыясына келген брондоолор
 export async function fetchListingBookings(listingId: string): Promise<Booking[]> {
   if (!supabase) return (await read<Booking[]>(L_BOOK, [])).filter((b) => b.listingId === listingId);
   const { data, error } = await supabase.from('listing_bookings').select('*').eq('listing_id', listingId).order('created_at', { ascending: false }).limit(50);
@@ -103,7 +103,7 @@ export async function setBookingStatus(id: string, status: 'refused' | 'taken' |
     const b = all.find((x) => x.id === id);
     await write(
       L_BOOK,
-      all.map((x) => (x.id === id ? { ...x, status, note } : status === 'taken' && b && x.listingId === b.listingId && x.status === 'requested' ? { ...x, status: 'cancelled' as const } : x)),
+      all.map((x) => (x.id === id ? { ...x, status, note, customerPhone: status === 'taken' ? x.customerPhone : '' } : status === 'taken' && b && x.listingId === b.listingId && x.status === 'requested' ? { ...x, status: 'cancelled' as const, customerPhone: '' } : x)),
     );
     return;
   }

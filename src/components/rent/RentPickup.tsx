@@ -257,7 +257,7 @@ export function OwnerPanel({ listing, onChanged }: { listing: Listing; onChanged
                 <Text style={{ flex: 1, fontWeight: '800', color: colors.text }}>{b.customerName || '—'}</Text>
                 <Text style={{ fontSize: 12.5, fontWeight: '700', color: colors.muted }}>{t(`pk.bst.${b.status}` as TKey)}</Text>
               </View>
-              {!!b.customerPhone && (
+              {!!b.customerPhone && (b.status === 'requested' || b.status === 'taken') && (
                 <Pressable onPress={() => call(b.customerPhone)} accessibilityRole="link">
                   <Text style={{ color: colors.primary, fontWeight: '800' }}>📞 {b.customerPhone}</Text>
                 </Pressable>

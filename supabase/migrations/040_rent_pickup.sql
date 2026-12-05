@@ -3,6 +3,8 @@
 -- Дарек брондогон кардарга гана көрүнөт (ээсинин жайгашкан жери баарына ачык эмес).
 -- Ээси дарек кошо элек болсо — билдирмеде суралат; ээси даректи кошкондо кардарга билдирме барат.
 -- Кардар Jorgo'нун ижарасындагыдай катталган болушу керек: аты-жөнү, телефон, селфи, паспорттун сүрөтү жана номери, 2 тууганы.
+-- Партнер кардардын атын жана телефонун гана көрөт; паспорт, селфи, туугандары — админде гана (profiles: өзү + админ).
+-- Кардар баш тартса / брондоо жокко чыгарылса — партнерге аты гана калат (телефону өчүрүлөт).
 -- Кардар барып велосипедди көрүп, жакпаса баш тарта алат (акы алынбайт). Ээси «Берилди» десе жарыя «Ижарада» болот.
 -- 039 иштетилгенден кийин иштетиңиз. Кайра иштетсе зыяны жок.
 
@@ -116,17 +118,17 @@ begin
   if b.status <> 'requested' then raise exception 'bad_status'; end if;
   select title into t from public.listings where id = b.listing_id;
   if uid = b.user_id and p_status = 'refused' then
-    update public.listing_bookings set status = 'refused', note = left(coalesce(p_note, ''), 300), updated_at = now() where id = b.id;
+    update public.listing_bookings set status = 'refused', customer_phone = '', note = left(coalesce(p_note, ''), 300), updated_at = now() where id = b.id;
     perform public.notify_user(b.owner_id, 'Кардар ижарадан баш тартты',
       left(coalesce(t, ''), 60) || case when coalesce(p_note, '') <> '' then ' · ' || left(p_note, 120) else '' end, 'info');
   elsif (uid = b.owner_id or public.is_admin()) and p_status in ('taken', 'cancelled') then
-    update public.listing_bookings set status = p_status, note = left(coalesce(p_note, ''), 300), updated_at = now() where id = b.id;
+    update public.listing_bookings set status = p_status, customer_phone = case when p_status = 'cancelled' then '' else customer_phone end, note = left(coalesce(p_note, ''), 300), updated_at = now() where id = b.id;
     if p_status = 'taken' then
       update public.listings set status = 'sold' where id = b.listing_id and status = 'active';
       -- Башка күтүп турган кардарларга: велосипед берилип кетти
       perform public.notify_user(x.user_id, 'Велосипед башка кардарга берилди', left(coalesce(t, ''), 80), 'info')
         from public.listing_bookings x where x.listing_id = b.listing_id and x.status = 'requested' and x.id <> b.id;
-      update public.listing_bookings set status = 'cancelled', updated_at = now() where listing_id = b.listing_id and status = 'requested' and id <> b.id;
+      update public.listing_bookings set status = 'cancelled', customer_phone = '', updated_at = now() where listing_id = b.listing_id and status = 'requested' and id <> b.id;
     else
       perform public.notify_user(b.user_id, 'Ижара брондоосу жокко чыгарылды',
         left(coalesce(t, ''), 60) || case when coalesce(p_note, '') <> '' then ' · ' || left(p_note, 120) else '' end, 'info');

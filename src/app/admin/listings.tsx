@@ -1,9 +1,11 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { Card, Chip } from '../../components/ui';
 import { colors, radius } from '../../config/theme';
 import { formatPrice } from '../../lib/format';
+import { Booking, fetchListingBookings } from '../../lib/rentPickup';
 import { deleteListing, fetchAllListings, getListingSettings, Listing, ListingSettings, ListingStatus, saveListingSettings, setListingStatus } from '../../lib/listings';
 
 const LABEL: Record<ListingStatus, string> = { pending: '⏳ Текшерүүдө', active: '🟢 Сатыкта', sold: '✅ Сатылды', hidden: '🙈 Жашырылган', rejected: '❌ Четке кагылды' };
@@ -131,6 +133,7 @@ export default function AdminListings() {
               {LABEL[l.status]} · 📞 {l.phone} · {new Date(l.createdAt).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
               {l.fee ? ` · акы ${l.fee} сом` : ''}
             </Text>
+            {l.kind === 'rent' && <AdminBookings listingId={l.id} />}
             {l.status === 'pending' && (
               <TextInput
                 value={notes[l.id] ?? ''}
@@ -153,6 +156,30 @@ export default function AdminListings() {
   );
 }
 
+const BST: Record<Booking['status'], string> = { requested: '⏳ Күтүүдө', taken: '✅ Берилди', refused: '🙅 Баш тартты', cancelled: '❌ Жокко чыгарылды' };
+
+// Ижара жарыясын ким брондоду. Кардардын паспорту / селфиси — админде гана (партнерге көрүнбөйт).
+function AdminBookings({ listingId }: { listingId: string }) {
+  const [list, setList] = useState<Booking[] | null>(null);
+  useEffect(() => {
+    fetchListingBookings(listingId).then(setList).catch(() => setList([]));
+  }, [listingId]);
+  if (!list?.length) return null;
+  return (
+    <View style={styles.bk}>
+      <Text style={{ fontWeight: '900', color: colors.text }}>🔑 Брондоолор ({list.length})</Text>
+      {list.map((b) => (
+        <Pressable key={b.id} style={styles.row} onPress={() => router.push({ pathname: '/admin/customer/[id]', params: { id: b.userId } })} accessibilityRole="button">
+          <MaterialCommunityIcons name="card-account-details-outline" size={20} color={colors.primary} />
+          <Text style={{ flex: 1, color: colors.text, fontWeight: '700' }}>{b.customerName || 'Кардар'}</Text>
+          <Text style={styles.sub}>{BST[b.status]}</Text>
+          <Text style={{ color: colors.primary, fontWeight: '800', fontSize: 12.5 }}>Документтер ›</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
 function Btn({ title, color, onPress }: { title: string; color: string; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} style={[styles.btn, { backgroundColor: color }]} accessibilityRole="button">
@@ -172,4 +199,5 @@ const styles = StyleSheet.create({
   vid: { backgroundColor: '#111827', alignItems: 'center', justifyContent: 'center' },
   note: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 10, color: colors.text, backgroundColor: '#fff' },
   btn: { borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 10 },
+  bk: { gap: 8, backgroundColor: colors.bg, borderRadius: radius.md, padding: 10 },
 });
