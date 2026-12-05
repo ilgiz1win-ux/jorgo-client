@@ -126,10 +126,10 @@ export default function Repair() {
   const toggle = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
   const wantsOutcall = outcall && outcallAvailable;
   const outcallOk = !wantsOutcall || (!!profile && (balance ?? 0) >= fee && agree);
-  const valid = name.trim().length > 1 && phone.replace(/\D/g, '').length >= 9 && (selected.length > 0 || problem.trim().length > 3) && outcallOk;
+  const valid = name.trim().length > 1 && phone.replace(/\D/g, '').length >= 9 && ((shopOn && selected.length > 0) || problem.trim().length > 3) && outcallOk;
 
   const submit = async () => {
-    const chosen = SERVICES.filter((s) => selected.includes(s.id));
+    const chosen = shopOn ? SERVICES.filter((s) => selected.includes(s.id)) : [];
     const number = String(Date.now()).slice(-6);
     // Өтүнмө базага жазылат: мастердин панелине (же точканын мастерлерине) түшөт
     setSending(true);
@@ -229,8 +229,9 @@ export default function Repair() {
           </View>
         )}
 
-        <SectionTitle>{t('repair.services')}</SectionTitle>
-        {SERVICES.map((s) => {
+        {/* Админ «Оңдоо» бөлүмүн өчүрсө — кызматтар жана баалар да жашырылат */}
+        {shopOn && <SectionTitle>{t('repair.services')}</SectionTitle>}
+        {shopOn && SERVICES.map((s) => {
           const on = selected.includes(s.id);
           return (
             <Pressable key={s.id} onPress={() => toggle(s.id)} style={[styles.service, on && styles.serviceOn]}>
