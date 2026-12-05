@@ -1,3 +1,4 @@
+import { fetchSections } from './contentApi';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import type { RentPeriod } from '../data/rentals';
@@ -173,6 +174,7 @@ export async function getLocationOnce(): Promise<{ lat: number; lng: number; acc
 // Каталар: 'rent_low_balance' (баланста бир жумалык акча жок), 'rent_login_required', 'rent_no_price'
 export async function submitRentRequest(r: Omit<RentRequest, 'id' | 'createdAt' | 'status'>): Promise<void> {
   if (!supabase) {
+    if (!(await fetchSections()).rent.enabled) throw new Error('rent_disabled');
     const list = await readLocal();
     if (r.dailyPrice && r.userId) {
       if ((await localBalanceOf(r.userId)) < r.dailyPrice * RENT_MIN_DAYS) throw new Error('rent_low_balance');
@@ -198,7 +200,7 @@ export async function submitRentRequest(r: Omit<RentRequest, 'id' | 'createdAt' 
     // user_id серверде auth.uid() менен автоматтык коюлат; күндүк баа жана баланс серверде текшерилет
   });
   if (error) {
-    const m = /rent_low_balance|rent_login_required|rent_no_price/.exec(error.message);
+    const m = /rent_low_balance|rent_login_required|rent_no_price|rent_disabled/.exec(error.message);
     throw new Error(m ? m[0] : error.message);
   }
 }

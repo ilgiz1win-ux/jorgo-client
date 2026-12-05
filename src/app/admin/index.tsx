@@ -12,7 +12,7 @@ import { CATEGORIES, CategoryId, IconName } from '../../data/products';
 import { formatPrice } from '../../lib/format';
 import { AdminOverview } from '../../components/admin/AdminOverview';
 import { FinancePanel } from '../../components/admin/FinancePanel';
-import { OutcallSwitch } from '../../components/admin/OutcallSwitch';
+import { SectionSwitches } from '../../components/admin/SectionSwitches';
 import { WebPushPrompt } from '../../components/WebPushPrompt';
 import { StatsPanel } from '../../components/admin/StatsPanel';
 import { RENT_SECTIONS, SECTIONS } from '../../components/admin/sections';
@@ -76,7 +76,7 @@ export default function AdminHome() {
         </View>
 
         <WebPushPrompt />
-        <OutcallSwitch />
+        <SectionSwitches />
 
         <AdminOverview />
 

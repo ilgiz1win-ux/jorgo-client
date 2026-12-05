@@ -38,7 +38,7 @@ export default function Home() {
   const insets = useSafeAreaInsets();
   const { t } = useT();
   const { products, promos, loading, refresh } = useCatalog();
-  const { settings, reviews, rentals, refreshContent, outcall } = useContent();
+  const { settings, reviews, rentals, refreshContent, outcall, sections } = useContent();
   // Дүкөндүн коңгуроосу: жалпы жаңылыктар гана
   const unread = useUnread(true, true, false);
   // Башкы бетте 8 товар жетиштүү (калганы — каталогдо); көп сүрөт телефонду жайлатат
@@ -123,11 +123,11 @@ export default function Home() {
         <View style={styles.cats}>
           {HOME_TILES.map((c) => {
             // Админ выездди өчүрсө — плитка калат, бирок «убактылуу жеткиликсиз» деп көрүнөт
-            const off = c.key === 'outcall' && !outcall.enabled;
+            const off = (c.key === 'outcall' && !outcall.enabled) || (c.key === 'repair' && !sections.repair.enabled) || (c.key === 'rent' && !sections.rent.enabled);
             return (
               <Pressable key={c.key} style={[styles.cat, off && { opacity: 0.6 }]} onPress={() => router.push(c.href as never)} accessibilityRole="button">
                 <View style={[styles.catIcon, { backgroundColor: (off ? '#94A3B8' : c.color) + '1A' }]}>
-                  <MaterialCommunityIcons name={off ? 'car-off' : c.icon} size={28} color={off ? '#64748B' : c.color} />
+                  <MaterialCommunityIcons name={off ? (c.key === 'outcall' ? 'car-off' : c.key === 'rent' ? 'key-remove' : 'wrench-clock') : c.icon} size={28} color={off ? '#64748B' : c.color} />
                 </View>
                 <Text style={styles.catText} numberOfLines={2}>
                   {t(c.label)}
@@ -141,6 +141,17 @@ export default function Home() {
             );
           })}
         </View>
+        {/* Кардар өз электровелосипедин сатат: жарыя берүү */}
+        <Pressable style={[styles.sell, !sections.sell.enabled && { backgroundColor: '#64748B' }]} onPress={() => router.push('/sell')} accessibilityRole="button">
+          <View style={styles.sellIcon}>
+            <MaterialCommunityIcons name="tag-heart" size={28} color="#fff" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.sellTitle}>{t('ls.tile')}</Text>
+            <Text style={styles.sellSub}>{sections.sell.enabled ? t('ls.tileSub') : t('sec.off.sell')}</Text>
+          </View>
+          <MaterialCommunityIcons name="chevron-right" size={26} color="#fff" />
+        </Pressable>
 
         {onSale.length > 0 && (
           <>
@@ -178,6 +189,10 @@ export default function Home() {
 }
 
 const styles = StyleSheet.create({
+  sell: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#0F766E', borderRadius: radius.lg, padding: 14 },
+  sellIcon: { width: 50, height: 50, borderRadius: 25, backgroundColor: 'rgba(255,255,255,.18)', alignItems: 'center', justifyContent: 'center' },
+  sellTitle: { color: '#fff', fontSize: 17, fontWeight: '900' },
+  sellSub: { color: '#CCFBF1', fontSize: 12.5, marginTop: 2 },
   header: { zIndex: 10, backgroundColor: colors.card, paddingHorizontal: 16, paddingBottom: 8, gap: 10, borderBottomWidth: 1, borderBottomColor: colors.border },
   headerRow: { flexDirection: 'row', alignItems: 'flex-start', zIndex: 10 },
   side: { width: 96, flexDirection: 'row', alignItems: 'center', gap: 6 },

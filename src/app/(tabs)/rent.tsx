@@ -71,7 +71,7 @@ export default function Rent() {
 
 function RentModels() {
   const { t } = useT();
-  const { rentals } = useContent();
+  const { rentals, sections } = useContent();
   const params = useLocalSearchParams<{ bike?: string }>();
 
   // Башкы беттен велосипед тандалып келсе — дароо тарифтерине өтөбүз
@@ -87,6 +87,15 @@ function RentModels() {
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 48 }}>
         <MyRentalCard />
+        {!sections.rent.enabled && (
+          <View style={styles.off}>
+            <MaterialCommunityIcons name="key-remove" size={22} color="#991B1B" />
+            <Text style={{ flex: 1, color: '#7F1D1D', fontWeight: '700', lineHeight: 20 }}>
+              {t('sec.off.rent')}
+              {sections.rent.note ? `\n${sections.rent.note}` : ''}
+            </Text>
+          </View>
+        )}
         <View style={styles.head}>
           <View style={styles.headIcon}>
             <MaterialCommunityIcons name="bicycle-electric" size={30} color={colors.primary} />
@@ -117,6 +126,7 @@ function RentModels() {
 }
 
 const styles = StyleSheet.create({
+  off: { flexDirection: 'row', gap: 8, alignItems: 'flex-start', backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', borderRadius: 14, padding: 12 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: colors.card, borderRadius: 26, padding: 16, borderWidth: 1, borderColor: colors.border },
   headIcon: { width: 60, height: 60, borderRadius: 18, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
   headTitle: { fontSize: 22, fontWeight: '900', color: colors.text },

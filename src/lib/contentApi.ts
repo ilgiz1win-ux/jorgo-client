@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Branch, DEFAULT_SETTINGS, Express, GalleryItem, Master, OutcallSettings, Review, SiteSettings } from '../data/content';
+import { Branch, DEFAULT_SETTINGS, Express, GalleryItem, Master, OutcallSettings, Review, SECTION_KEYS, SectionsSettings, SiteSettings } from '../data/content';
 import { SHOP } from '../config/shop';
 import { DEFAULT_RENT_TERMS, DEMO_RENTALS, RentalBike, RentTerms } from '../data/rentals';
 import { supabase } from './supabase';
@@ -302,6 +302,36 @@ export async function saveOutcall(o: OutcallSettings): Promise<OutcallSettings> 
     if (error) throw error;
   } else {
     await writeJson(OUTCALL_LOCAL, clean);
+  }
+  return clean;
+}
+
+// Бөлүмдөр күйүк/өчүк (оңдоо, ижара, велосипед сатуу): settings, key = 'sections'
+const SECTIONS_LOCAL = 'jorgo.local.sections';
+const SECTIONS_CACHE = 'jorgo.cache.sections';
+const withSections = (v: Partial<Record<string, Partial<OutcallSettings>>> | null | undefined): SectionsSettings =>
+  Object.fromEntries(SECTION_KEYS.map((k) => [k, withOutcall(v?.[k])])) as SectionsSettings;
+
+export async function fetchSections(): Promise<SectionsSettings> {
+  if (!supabase) return withSections(await readJson<SectionsSettings>(SECTIONS_LOCAL));
+  try {
+    const { data, error } = await supabase.from('settings').select('value').eq('key', 'sections').maybeSingle();
+    if (error) throw error;
+    const s = withSections(data?.value as SectionsSettings);
+    writeJson(SECTIONS_CACHE, s);
+    return s;
+  } catch {
+    return withSections(await readJson<SectionsSettings>(SECTIONS_CACHE));
+  }
+}
+
+export async function saveSections(s: SectionsSettings): Promise<SectionsSettings> {
+  const clean = withSections(Object.fromEntries(SECTION_KEYS.map((k) => [k, { enabled: s[k].enabled, note: s[k].note.trim().slice(0, 300) }])));
+  if (supabase) {
+    const { error } = await supabase.from('settings').upsert({ key: 'sections', value: clean });
+    if (error) throw error;
+  } else {
+    await writeJson(SECTIONS_LOCAL, clean);
   }
   return clean;
 }

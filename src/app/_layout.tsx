@@ -56,6 +56,9 @@ function RootStack() {
           options={{ title: t('rent.checkout'), headerStyle: { backgroundColor: colors.bg }, headerTintColor: colors.text, headerShadowVisible: false }}
         />
         <Stack.Screen name="rental/contract/[id]" options={{ title: t('ct.view').replace('📄 ', '') }} />
+        <Stack.Screen name="sell/index" options={{ title: t('ls.title') }} />
+        <Stack.Screen name="sell/new" options={{ title: t('ls.new') }} />
+        <Stack.Screen name="sell/[id]" options={{ title: t('ls.title') }} />
         <Stack.Screen name="admin" options={{ headerShown: false }} />
       </Stack>
       {showSplash && <SplashIntro />}
