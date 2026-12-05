@@ -34,6 +34,8 @@ export default function ListingView() {
   const [l, setL] = useState<Listing | null | undefined>(undefined);
   const [idx, setIdx] = useState(0);
   const [busy, setBusy] = useState(false);
+  // Ижара колдонмо аркылуу жүрүп жатса — «Бош / Ижарада» абалын брондоо башкарат
+  const [renting, setRenting] = useState(false);
 
   const load = useCallback(() => {
     fetchListing(String(id)).then(setL).catch(() => setL(null));
@@ -120,7 +122,7 @@ export default function ListingView() {
           </>
         )}
 
-        {mine && isRent && l.status !== 'rejected' && <OwnerPanel listing={l} onChanged={load} />}
+        {mine && isRent && l.status !== 'rejected' && <OwnerPanel listing={l} onChanged={load} onRenting={setRenting} />}
 
         {mine && (
           <View style={{ gap: 10, marginTop: 6 }}>
@@ -128,8 +130,8 @@ export default function ListingView() {
               <ActivityIndicator color={colors.primary} />
             ) : (
               <>
-                {l.status === 'active' && <Button title={isRent ? t('pr.rented') : t('ls.markSold')} variant="outline" onPress={() => act(() => setListingStatus(l.id, 'sold'))} />}
-                {(l.status === 'sold' || l.status === 'hidden') && <Button title={t('ls.relist')} icon="refresh" variant="outline" onPress={() => act(() => setListingStatus(l.id, 'active'))} />}
+                {l.status === 'active' && !renting && <Button title={isRent ? t('pr.rented') : t('ls.markSold')} variant="outline" onPress={() => act(() => setListingStatus(l.id, 'sold'))} />}
+                {(l.status === 'sold' || l.status === 'hidden') && !renting && <Button title={t('ls.relist')} icon="refresh" variant="outline" onPress={() => act(() => setListingStatus(l.id, 'active'))} />}
                 <Button
                   title={t('ls.delete')}
                   variant="outline"

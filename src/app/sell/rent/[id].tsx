@@ -7,7 +7,9 @@ import { Button, Card } from '../../../components/ui';
 import { colors } from '../../../config/theme';
 import { docsReady, useAccount } from '../../../context/AccountContext';
 import { useT } from '../../../i18n';
+import { dailyOf, fetchListing } from '../../../lib/listings';
 import { bookListing } from '../../../lib/rentPickup';
+import { fmtSom } from '../../../lib/wallet';
 
 // Партнердун велосипедин ижарага алуу — Jorgo'нун ижарасындагыдай каттоо:
 // 1) кирүү / катталуу  2) паспорт, селфи, туугандар  3) брондоо → дарек жана карта
@@ -16,15 +18,21 @@ export default function PartnerRentGate() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { ready, profile } = useAccount();
   const [err, setErr] = useState<string | null>(null);
+  const [lowBal, setLowBal] = useState(false);
   const started = useRef(false);
   const docsOk = docsReady(profile);
 
   useEffect(() => {
     if (!profile || !docsOk || started.current) return;
     started.current = true;
-    bookListing(String(id), { name: profile.fullName, phone: profile.phone }).then((r) => {
+    bookListing(String(id), { name: profile.fullName, phone: profile.phone }).then(async (r) => {
       if (r.ok) return router.replace({ pathname: '/sell/[id]', params: { id: String(id) } });
       started.current = false;
+      if (r.error === 'balance') {
+        const l = await fetchListing(String(id)).catch(() => null);
+        setLowBal(true);
+        return setErr(t('pk.errBal', { m: l ? fmtSom(dailyOf(l) * 7) : '' }));
+      }
       setErr(r.error === 'not_available' ? t('pk.errBusy') : r.error === 'too_many' ? t('pk.errMany') : r.error === 'blocked' ? t('checkout.blocked') : r.error === 'disabled' ? t('sec.off.rent') : r.error === 'docs' ? t('rent.docsNeeded') : t('chat.error'));
     });
   }, [profile, docsOk, id, t]);
@@ -48,6 +56,7 @@ export default function PartnerRentGate() {
         {err ? (
           <Card style={{ gap: 12, alignItems: 'center' }}>
             <Text style={{ color: colors.danger, fontWeight: '700', textAlign: 'center' }}>{err}</Text>
+            {lowBal && <Button title={t('w.title')} icon="wallet-plus" onPress={() => router.push('/wallet')} />}
             <Button title={t('nav.back')} icon="arrow-left" variant="outline" onPress={() => router.replace({ pathname: '/sell/[id]', params: { id: String(id) } })} />
           </Card>
         ) : (

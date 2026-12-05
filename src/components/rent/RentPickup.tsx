@@ -6,10 +6,12 @@ import { colors, radius } from '../../config/theme';
 import { docsReady, useAccount } from '../../context/AccountContext';
 import { TKey, useT } from '../../i18n';
 import { openWhatsApp } from '../../lib/format';
-import { fetchListingGps, Listing, setListingStatus } from '../../lib/listings';
+import { dailyOf, fetchListingGps, Listing, setListingStatus, updateListingGps } from '../../lib/listings';
+import { fmtSom } from '../../lib/wallet';
 import { getLocationOnce } from '../../lib/rentRequests';
 import { Booking, bookListing, fetchListingBookings, fetchMyBooking, getPlace, googleMapsLink, hasPlace, Place, savePlace, setBookingStatus, twoGisLink } from '../../lib/rentPickup';
 import { Button, Card, Field } from '../ui';
+import { formatPrice } from '../../lib/format';
 
 const confirm = (text: string, yes: string, no: string): Promise<boolean> => {
   if (Platform.OS === 'web') return Promise.resolve(typeof window !== 'undefined' && window.confirm(text));
@@ -121,7 +123,7 @@ export function RenterPanel({ listing }: { listing: Listing }) {
     setBusy(false);
     if (!r.ok) {
       if (r.error === 'login' || r.error === 'docs') return router.push({ pathname: '/sell/rent/[id]', params: { id: listing.id } });
-      return setErr(r.error === 'not_available' ? t('pk.errBusy') : r.error === 'too_many' ? t('pk.errMany') : r.error === 'blocked' ? t('checkout.blocked') : r.error === 'disabled' ? t('sec.off.rent') : t('chat.error'));
+      return setErr(r.error === 'balance' ? t('pk.errBal', { m: fmtSom(dailyOf(listing) * 7) }) : r.error === 'not_available' ? t('pk.errBusy') : r.error === 'too_many' ? t('pk.errMany') : r.error === 'blocked' ? t('checkout.blocked') : r.error === 'disabled' ? t('sec.off.rent') : t('chat.error'));
     }
     load();
   };
@@ -137,7 +139,7 @@ export function RenterPanel({ listing }: { listing: Listing }) {
   const open = booking && (booking.status === 'requested' || booking.status === 'taken');
 
   if (!open) {
-    if (listing.status !== 'active') return null;
+    if (listing.status !== 'active') return booking?.status === 'returned' ? <Text style={styles.muted}>{t('pk.bst.returned')}</Text> : null;
     return (
       <View style={{ gap: 10 }}>
         {booking?.status === 'refused' && <Text style={styles.muted}>{t('pk.refused')}</Text>}
@@ -148,7 +150,9 @@ export function RenterPanel({ listing }: { listing: Listing }) {
           <Button title={booking ? t('pk.again') : t('pk.book')} icon="key-variant" onPress={book} />
         )}
         <Text style={styles.muted}>{t('pk.bookSub')}</Text>
+        <Text style={styles.price}>{t('pk.priceInfo', { p: fmtSom(dailyOf(listing)), m: fmtSom(dailyOf(listing) * 7) })}</Text>
         {!!err && <Text style={{ color: colors.danger, fontWeight: '700' }}>{err}</Text>}
+        {!!err && err === t('pk.errBal', { m: fmtSom(dailyOf(listing) * 7) }) && <Button title={t('w.title')} icon="wallet-plus" variant="outline" onPress={() => router.push('/wallet')} />}
       </View>
     );
   }
@@ -156,7 +160,10 @@ export function RenterPanel({ listing }: { listing: Listing }) {
   return (
     <Card style={{ gap: 12, borderWidth: 1.5, borderColor: '#BBF7D0', backgroundColor: '#F0FDF4' }}>
       {booking.status === 'taken' ? (
-        <Text style={styles.h}>{t('pk.taken')}</Text>
+        <>
+          <Text style={styles.h}>{t('pk.taken')}</Text>
+          <Text style={{ color: '#14532D', lineHeight: 20 }}>{t('pk.rentStarted', { p: fmtSom(booking.dailyPrice ?? dailyOf(listing)) })}</Text>
+        </>
       ) : hasPlace(place) ? (
         <Text style={styles.h}>{t('pk.booked')}</Text>
       ) : (
@@ -191,17 +198,24 @@ export function RenterPanel({ listing }: { listing: Listing }) {
 }
 
 // Ээси: алып кетүүчү жер (өзгөртүү) + ким брондоду
-export function OwnerPanel({ listing, onChanged }: { listing: Listing; onChanged: () => void }) {
+export function OwnerPanel({ listing, onChanged, onRenting }: { listing: Listing; onChanged: () => void; onRenting?: (renting: boolean) => void }) {
   const { t } = useT();
   const [place, setPlaceState] = useState<Place>({ address: '' });
   const [saved, setSaved] = useState<Place | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [list, setList] = useState<Booking[] | null>(null);
   const [gps, setGps] = useState<string | null>(null);
+  const [gpsEdit, setGpsEdit] = useState<string | null>(null);
+  const [gpsMsg, setGpsMsg] = useState<string | null>(null);
 
   const load = useCallback(() => {
-    fetchListingBookings(listing.id).then(setList).catch(() => setList([]));
-  }, [listing.id]);
+    fetchListingBookings(listing.id)
+      .then((l) => {
+        setList(l);
+        onRenting?.(l.some((b) => b.status === 'taken'));
+      })
+      .catch(() => setList([]));
+  }, [listing.id, onRenting]);
   useEffect(() => {
     getPlace(listing.id)
       .then((p) => {
@@ -214,9 +228,17 @@ export function OwnerPanel({ listing, onChanged }: { listing: Listing; onChanged
   }, [listing.id, load]);
 
   const dirty = JSON.stringify(place) !== JSON.stringify(saved ?? { address: '' });
-  const act = async (id: string, s: 'taken' | 'cancelled') => {
-    await setBookingStatus(id, s).catch(() => {});
-    if (s === 'taken') await setListingStatus(listing.id, 'sold').catch(() => {});
+  const [actErr, setActErr] = useState<string | null>(null);
+  const act = async (id: string, s: 'taken' | 'cancelled' | 'returned') => {
+    setActErr(null);
+    if (s === 'returned' && !(await confirm(t('pk.returnConfirm'), t('acc.yes'), t('acc.cancel')))) return;
+    try {
+      await setBookingStatus(id, s);
+      if (s === 'taken') await setListingStatus(listing.id, 'sold').catch(() => {});
+      if (s === 'returned') await setListingStatus(listing.id, 'active').catch(() => {});
+    } catch (e) {
+      setActErr(e instanceof Error && e.message === 'customer_low_balance' ? t('pk.errCustBal') : t('chat.error'));
+    }
     load();
     onChanged();
   };
@@ -245,12 +267,46 @@ export function OwnerPanel({ listing, onChanged }: { listing: Listing; onChanged
         {!!msg && <Text style={{ color: msg === t('pk.saved') ? colors.success : colors.danger, fontWeight: '700' }}>{msg}</Text>}
       </Card>
 
-      {!!gps && (
-        <Card style={{ gap: 4 }}>
+      {gps !== null && (
+        <Card style={{ gap: 8 }}>
           <Text style={styles.muted}>{t('gps.your')}</Text>
-          <Text style={[styles.h, { fontSize: 18 }]}>{gps}</Text>
+          {gpsEdit === null ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Text style={[styles.h, { fontSize: 18, flex: 1 }]}>{gps}</Text>
+              <Pressable onPress={() => { setGpsEdit(gps); setGpsMsg(null); }} accessibilityRole="button">
+                <Text style={{ color: colors.primary, fontWeight: '800' }}>✏️ {t('gps.change')}</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <>
+              <Field label={t('gps.label')} value={gpsEdit} onChangeText={setGpsEdit} placeholder={t('gps.ph')} keyboardType="phone-pad" maxLength={40} />
+              <Text style={{ color: '#991B1B', fontSize: 12.5, fontWeight: '700' }}>{t('gps.warn')}</Text>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <Button
+                  title={t('pk.save')}
+                  icon="content-save"
+                  disabled={gpsEdit.replace(/\D/g, '').length < 5}
+                  style={{ flex: 1 }}
+                  onPress={async () => {
+                    try {
+                      await updateListingGps(listing.id, gpsEdit);
+                      setGps(gpsEdit.trim());
+                      setGpsEdit(null);
+                      setGpsMsg(t('pk.saved'));
+                    } catch {
+                      setGpsMsg(t('gps.err'));
+                    }
+                  }}
+                />
+                <Button title={t('acc.cancel')} variant="outline" style={{ flex: 1 }} onPress={() => setGpsEdit(null)} />
+              </View>
+            </>
+          )}
+          {!!gpsMsg && <Text style={{ color: gpsMsg === t('pk.saved') ? colors.success : colors.danger, fontWeight: '700' }}>{gpsMsg}</Text>}
         </Card>
       )}
+
+      <Button title={t('pe.title')} icon="cash-multiple" variant="outline" onPress={() => router.push('/partner')} />
 
       <Card style={{ gap: 10 }}>
         <Text style={styles.h}>{t('pk.reqs')}</Text>
@@ -272,6 +328,10 @@ export function OwnerPanel({ listing, onChanged }: { listing: Listing; onChanged
                 </Pressable>
               )}
               {!!b.note && <Text style={styles.muted}>«{b.note}»</Text>}
+              {b.status === 'taken' && b.startedAt && (
+                <Text style={styles.muted}>{t('pk.since', { d: new Date(b.startedAt).toLocaleDateString('ru-RU'), n: String(b.chargedDays), p: formatPrice(b.dailyPrice ?? 0) })}</Text>
+              )}
+              {b.status === 'taken' && <Button title={t('pk.returned')} variant="outline" onPress={() => act(b.id, 'returned')} />}
               {b.status === 'requested' && (
                 <View style={{ flexDirection: 'row', gap: 8 }}>
                   <Button title={t('pk.give')} onPress={() => act(b.id, 'taken')} style={{ flex: 1 }} />
@@ -281,6 +341,7 @@ export function OwnerPanel({ listing, onChanged }: { listing: Listing; onChanged
             </View>
           ))
         )}
+        {!!actErr && <Text style={{ color: colors.danger, fontWeight: '700' }}>{actErr}</Text>}
       </Card>
     </View>
   );
@@ -293,5 +354,6 @@ const styles = StyleSheet.create({
   addr: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fff', borderRadius: radius.md, padding: 12 },
   map: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: radius.md, paddingVertical: 13 },
   mapText: { color: '#fff', fontWeight: '800', fontSize: 15 },
+  price: { color: '#1E3A8A', backgroundColor: '#EFF6FF', borderRadius: radius.md, padding: 10, fontSize: 13, lineHeight: 19, overflow: 'hidden' },
   req: { gap: 6, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 },
 });

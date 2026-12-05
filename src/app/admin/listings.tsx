@@ -167,7 +167,7 @@ function AdminGps({ listingId }: { listingId: string }) {
   return <Text style={{ fontWeight: '800', color: gps ? colors.text : colors.danger }}>📡 GPS: {gps || 'жок'}</Text>;
 }
 
-const BST: Record<Booking['status'], string> = { requested: '⏳ Күтүүдө', taken: '✅ Берилди', refused: '🙅 Баш тартты', cancelled: '❌ Жокко чыгарылды' };
+const BST: Record<Booking['status'], string> = { requested: '⏳ Күтүүдө', taken: '🚲 Ижарада', returned: '🏁 Кайтарылды', refused: '🙅 Баш тартты', cancelled: '❌ Жокко чыгарылды' };
 
 // Ижара жарыясын ким брондоду. Кардардын паспорту / селфиси — админде гана (партнерге көрүнбөйт).
 function AdminBookings({ listingId }: { listingId: string }) {

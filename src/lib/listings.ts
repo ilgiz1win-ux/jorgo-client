@@ -249,3 +249,17 @@ export async function fetchListingGps(listingId: string): Promise<string | null>
   const { data } = await supabase.from('listing_gps').select('gps_number').eq('listing_id', listingId).maybeSingle();
   return (data?.gps_number as string | undefined) ?? null;
 }
+
+// Күндүк баа: күнүнө — баасы, жумасына — /7, айына — /30 (серверде listing_daily_price)
+export const dailyOf = (l: Pick<Listing, 'price' | 'period'>) => (l.period === 'week' ? Math.round(l.price / 7) : l.period === 'month' ? Math.round(l.price / 30) : l.price);
+
+// Ээси GPS номерин өзгөртөт (админге билдирме барат)
+export async function updateListingGps(listingId: string, gps: string): Promise<void> {
+  if (gps.replace(/\D/g, '').length < 5) throw new Error('gps');
+  if (!supabase) {
+    await write(L_GPS, { ...(await read<Record<string, string>>(L_GPS, {})), [listingId]: gps.trim() });
+    return;
+  }
+  const { error } = await supabase.from('listing_gps').update({ gps_number: gps.trim().slice(0, 40) }).eq('listing_id', listingId);
+  if (error) throw error;
+}
