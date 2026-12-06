@@ -1,10 +1,11 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { PartnerBankCard } from '../../../components/rent/PartnerBankCard';
 import { PartnerReportView } from '../../../components/rent/PartnerReportView';
 import { Button, Card } from '../../../components/ui';
 import { colors, radius } from '../../../config/theme';
-import { addPayout, fetchPartnerReport, PartnerReport } from '../../../lib/partnerEarnings';
+import { addPayout, bankLabel, fetchPartnerReport, PartnerBank, PartnerReport } from '../../../lib/partnerEarnings';
 import { fmtSom, pickReceipt, Receipt } from '../../../lib/wallet';
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -25,6 +26,7 @@ export default function AdminPartner() {
   const [note, setNote] = useState('');
   const [shot, setShot] = useState<Receipt | null>(null);
   const [busy, setBusy] = useState(false);
+  const [bank, setBank] = useState<PartnerBank | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const wk = lastWeek();
 
@@ -56,12 +58,23 @@ export default function AdminPartner() {
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40 }} refreshControl={<RefreshControl refreshing={false} onRefresh={load} />}>
       <Stack.Screen options={{ title: 'Партнердун эсеби' }} />
+      <PartnerBankCard ownerId={String(id)} admin onLoaded={setBank} />
       <Card style={{ gap: 10, borderWidth: 1.5, borderColor: '#BFDBFE' }}>
         <Text style={styles.h}>💸 Төлөм кошуу</Text>
         <Text style={styles.sub}>
           Партнерге акча которгондон кийин сумманы жана скриншотун кошуңуз — ал «Менин кирешем» бөлүмүндө көрөт. Мезгил: {wk.from.slice(8)}.{wk.from.slice(5, 7)}–{wk.to.slice(8)}.{wk.to.slice(5, 7)}
           {due > 0 ? ` · калды ${fmtSom(due)}` : ''}
         </Text>
+        <View style={[styles.dest, !bank && { borderColor: '#F59E0B', backgroundColor: '#FFFBEB' }]}>
+          {bank ? (
+            <Text style={{ color: colors.text, fontWeight: '700' }}>
+              Которуу: <Text style={{ color: colors.primary, fontWeight: '900' }}>{bankLabel(bank)}</Text>
+              {bank.bank !== 'cash' ? ` · ${bank.account} · ${bank.holder}` : ''}
+            </Text>
+          ) : (
+            <Text style={{ color: '#92400E', fontWeight: '700' }}>⚠️ Партнердун банк реквизити жок — жогоруда кошуңуз же партнерден сураңыз.</Text>
+          )}
+        </View>
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <TextInput value={amount} onChangeText={(v) => setAmount(v.replace(/\D/g, ''))} placeholder={due > 0 ? String(due) : 'Сумма, сом'} placeholderTextColor={colors.muted} keyboardType="number-pad" style={[styles.input, { flex: 1 }]} />
           {due > 0 && (
@@ -70,7 +83,7 @@ export default function AdminPartner() {
             </Pressable>
           )}
         </View>
-        <TextInput value={note} onChangeText={setNote} placeholder="Эскертүү: Mbank, O!Деньги, накталай…" placeholderTextColor={colors.muted} style={styles.input} maxLength={300} />
+        <TextInput value={note} onChangeText={setNote} placeholder="Эскертүү (милдеттүү эмес)" placeholderTextColor={colors.muted} style={styles.input} maxLength={300} />
         {shot ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <Image source={{ uri: shot.preview }} style={{ width: 60, height: 80, borderRadius: 8 }} />
@@ -106,5 +119,6 @@ const styles = StyleSheet.create({
   h: { fontSize: 16, fontWeight: '900', color: colors.text },
   sub: { color: colors.muted, fontSize: 13, lineHeight: 18 },
   input: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15, color: colors.text, backgroundColor: '#fff' },
+  dest: { borderWidth: 1.5, borderColor: '#BBF7D0', backgroundColor: '#F0FDF4', borderRadius: radius.md, padding: 10 },
   chip: { borderWidth: 1.5, borderColor: colors.primary, borderRadius: radius.md, paddingHorizontal: 12, justifyContent: 'center' },
 });

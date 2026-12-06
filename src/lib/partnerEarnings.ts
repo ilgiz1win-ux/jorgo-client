@@ -7,7 +7,7 @@ import { supabase } from './supabase';
 
 export type BikeStat = { listingId: string; title: string; status: string; price: number; period?: string; days: number; gross: number; net: number; monthDays: number; monthGross: number; monthNet: number; renting: boolean };
 export type PeriodStat = { start: string; days: number; gross: number; commission: number; net: number };
-export type Payout = { id: string; createdAt: string; amount: number; periodFrom?: string; periodTo?: string; screenshot?: string; note: string };
+export type Payout = { id: string; createdAt: string; amount: number; periodFrom?: string; periodTo?: string; screenshot?: string; note: string; bank?: string; account?: string };
 export type PartnerReport = { commission: number; bikes: BikeStat[]; weeks: PeriodStat[]; months: PeriodStat[]; totalNet: number; totalPaid: number; payouts: Payout[] };
 export type PartnerRow = { ownerId: string; name: string; phone: string; bikes: number; renting: number; totalNet: number; totalPaid: number; weekNet: number };
 
@@ -91,6 +91,12 @@ export async function fetchPartnerReport(ownerId: string): Promise<PartnerReport
     weeks: P[]; months: P[];
     payouts: { id: string; created_at: string; amount: number; period_from?: string; period_to?: string; screenshot?: string; note: string }[];
   };
+  // Кайсы банкка которулганы (042_partner_bank.sql)
+  const dest = new Map<string, { bank?: string; account?: string }>();
+  if (r.payouts.length) {
+    const { data: pb } = await supabase.from('partner_payouts').select('id, bank, account').in('id', r.payouts.map((p) => p.id));
+    for (const x of (pb ?? []) as { id: string; bank?: string | null; account?: string | null }[]) dest.set(x.id, { bank: x.bank || undefined, account: x.account || undefined });
+  }
   const per = (x: P): PeriodStat => ({ start: (x.week ?? x.month ?? '').slice(0, 10), days: Number(x.days), gross: Number(x.gross), commission: Number(x.commission), net: Number(x.net) });
   return {
     commission: r.commission,
@@ -99,7 +105,7 @@ export async function fetchPartnerReport(ownerId: string): Promise<PartnerReport
     months: r.months.map(per),
     totalNet: Number(r.total_net),
     totalPaid: Number(r.total_paid),
-    payouts: r.payouts.map((p) => ({ id: p.id, createdAt: p.created_at, amount: p.amount, periodFrom: p.period_from ?? undefined, periodTo: p.period_to ?? undefined, screenshot: p.screenshot ?? undefined, note: p.note ?? '' })),
+    payouts: r.payouts.map((p) => ({ id: p.id, createdAt: p.created_at, amount: p.amount, periodFrom: p.period_from ?? undefined, periodTo: p.period_to ?? undefined, screenshot: p.screenshot ?? undefined, note: p.note ?? '', ...dest.get(p.id) })),
   };
 }
 
@@ -125,13 +131,65 @@ export async function fetchPartners(): Promise<PartnerRow[]> {
 }
 
 // screenshot — documents бакетиндеги жол (<ownerId>/...), pickReceipt(ownerId) менен жүктөлөт
-export async function addPayout(p: { ownerId: string; amount: number; screenshot?: string; note: string; from?: string; to?: string }): Promise<void> {
+// bank/account берилбесе — партнердун сакталган реквизити алынат
+export async function addPayout(p: { ownerId: string; amount: number; screenshot?: string; note: string; from?: string; to?: string; bank?: string; account?: string }): Promise<void> {
   if (!supabase) {
     const all = await read<(Payout & { ownerId: string })[]>(L_PAY, []);
-    all.unshift({ id: String(Date.now()), createdAt: new Date().toISOString(), ownerId: p.ownerId, amount: p.amount, screenshot: p.screenshot, note: p.note, periodFrom: p.from, periodTo: p.to });
+    const b = await getPartnerBank(p.ownerId);
+    const bank = p.bank ?? (b ? bankLabel(b) : undefined);
+    const account = p.bank ? (p.account ?? '') : b?.account;
+    all.unshift({ id: String(Date.now()), createdAt: new Date().toISOString(), ownerId: p.ownerId, amount: p.amount, screenshot: p.screenshot, note: p.note, periodFrom: p.from, periodTo: p.to, bank, account });
     await write(L_PAY, all);
     return;
   }
-  const { error } = await supabase.rpc('admin_add_payout', { p_owner: p.ownerId, p_amount: p.amount, p_screenshot: p.screenshot ?? null, p_note: p.note, p_from: p.from ?? null, p_to: p.to ?? null });
+  const { error } = await supabase.rpc('admin_add_payout', { p_owner: p.ownerId, p_amount: p.amount, p_screenshot: p.screenshot ?? null, p_note: p.note, p_from: p.from ?? null, p_to: p.to ?? null, p_bank: p.bank ?? null, p_account: p.account ?? null });
+  if (error) throw error;
+}
+
+// ---------- Партнердун банк реквизити: акча кайсы банкка түшөт (042_partner_bank.sql) ----------
+// Партнер өзү жана админ гана көрөт; өзгөртүлсө админге жана партнерге билдирме кетет.
+export const BANKS = [
+  { key: 'mbank', label: 'MBank' },
+  { key: 'odengi', label: 'O!Деньги' },
+  { key: 'bakai', label: 'Бакай Банк' },
+  { key: 'optima', label: 'Optima Bank' },
+  { key: 'demir', label: 'Демир Банк' },
+  { key: 'kicb', label: 'KICB' },
+  { key: 'rsk', label: 'РСК Банк' },
+  { key: 'aiyl', label: 'Айыл Банк' },
+  { key: 'kompanion', label: 'Компаньон' },
+  { key: 'elsom', label: 'Элсом' },
+  { key: 'balance', label: 'Balance.kg' },
+  { key: 'megapay', label: 'MegaPay' },
+  { key: 'cash', label: 'Накталай' },
+  { key: 'other', label: '…' },
+] as const;
+export type BankKey = (typeof BANKS)[number]['key'];
+export type PartnerBank = { bank: BankKey; bankName: string; account: string; holder: string; updatedAt?: string };
+export const bankLabel = (b: Pick<PartnerBank, 'bank' | 'bankName'>) => (b.bank === 'other' ? b.bankName.trim() || '—' : BANKS.find((x) => x.key === b.bank)?.label ?? b.bank);
+
+const L_BANK = 'jorgo.local.partnerBank';
+export async function getPartnerBank(ownerId: string): Promise<PartnerBank | null> {
+  if (!supabase) return (await read<Record<string, PartnerBank>>(L_BANK, {}))[ownerId] ?? null;
+  const { data } = await supabase.from('partner_bank').select('bank, bank_name, account, holder, updated_at').eq('owner_id', ownerId).maybeSingle();
+  return data ? { bank: data.bank as BankKey, bankName: data.bank_name ?? '', account: data.account ?? '', holder: data.holder ?? '', updatedAt: data.updated_at } : null;
+}
+// Ката: 'account' (номер туура эмес), 'holder' (аты жок), 'bankName' (башка банктын аты жок)
+export function checkPartnerBank(b: PartnerBank): 'account' | 'holder' | 'bankName' | null {
+  if (b.bank === 'cash') return null;
+  if (b.bank === 'other' && b.bankName.trim().length < 2) return 'bankName';
+  const n = b.account.replace(/\D/g, '').length;
+  if (n < 6 || n > 34) return 'account';
+  if (b.holder.trim().length < 2) return 'holder';
+  return null;
+}
+export async function savePartnerBank(ownerId: string, b: PartnerBank): Promise<void> {
+  const v = { bank: b.bank, bank_name: b.bank === 'other' ? b.bankName.trim().slice(0, 60) : '', account: b.bank === 'cash' ? '' : b.account.trim().slice(0, 40), holder: b.bank === 'cash' ? '' : b.holder.trim().slice(0, 80) };
+  if (!supabase) {
+    const all = await read<Record<string, PartnerBank>>(L_BANK, {});
+    await write(L_BANK, { ...all, [ownerId]: { bank: v.bank, bankName: v.bank_name, account: v.account, holder: v.holder, updatedAt: new Date().toISOString() } });
+    return;
+  }
+  const { error } = await supabase.from('partner_bank').upsert({ owner_id: ownerId, ...v });
   if (error) throw error;
 }

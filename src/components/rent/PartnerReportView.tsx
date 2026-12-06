@@ -78,6 +78,12 @@ export function PartnerReportView({ r }: { r: PartnerReport }) {
                 {new Date(p.createdAt).toLocaleDateString('ru-RU')}
                 {p.periodFrom ? ` · ${t('pe.for')} ${d2(p.periodFrom)}–${d2(p.periodTo ?? p.periodFrom)}` : ''}
               </Text>
+              {!!p.bank && (
+                <Text style={{ color: colors.text, fontWeight: '700' }}>
+                  🏦 {p.bank}
+                  {p.account ? ` · ${p.account}` : ''}
+                </Text>
+              )}
               {!!p.note && <Text style={{ color: colors.text }}>{p.note}</Text>}
               {!!p.screenshot && <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 12.5 }}>🔍 {t('pe.screenshot')}</Text>}
             </View>
