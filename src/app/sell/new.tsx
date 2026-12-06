@@ -1,20 +1,23 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { RequireAccount } from '../../components/account/RequireAccount';
-import { Button, Card, Field } from '../../components/ui';
+import { PlaceEditor } from '../../components/rent/RentPickup';
+import { Button, Card, Chip, Field } from '../../components/ui';
 import { colors, radius } from '../../config/theme';
 import { useAccount } from '../../context/AccountContext';
 import { useContent } from '../../context/ContentContext';
 import { useT } from '../../i18n';
-import { createListing, getListingSettings, ListingSettings, MAX_PHOTOS, MAX_VIDEO_MB, PickedMedia, pickPhotos, pickVideo, takePhoto, uploadListingMedia } from '../../lib/listings';
+import { createListing, getListingSettings, ListingSettings, RentPeriod, MAX_PHOTOS, MAX_VIDEO_MB, PickedMedia, pickPhotos, pickVideo, takePhoto, uploadListingMedia } from '../../lib/listings';
+import { hasPlace, Place, savePlace } from '../../lib/rentPickup';
 import { fmtSom, myBalance } from '../../lib/wallet';
 
 // Жаңы жарыя: сүрөттөр (1–8), видео (милдеттүү эмес), аталышы, баасы, сүрөттөмө, телефон
 export default function NewListing() {
+  const { kind } = useLocalSearchParams<{ kind?: string }>();
   return (
-    <RequireAccount next="/sell/new">
+    <RequireAccount next={kind === 'rent' ? '/sell/new?kind=rent' : '/sell/new'}>
       <Form />
     </RequireAccount>
   );
@@ -23,6 +26,14 @@ export default function NewListing() {
 function Form() {
   const { t } = useT();
   const { sections } = useContent();
+  // ?kind=rent — партнер велосипедин ижарага берет
+  const isRent = useLocalSearchParams<{ kind?: string }>().kind === 'rent';
+  const [period, setPeriod] = useState<RentPeriod>('day');
+  const [place, setPlace] = useState<Place>({ address: '' });
+  const [gps, setGps] = useState('');
+  const [gpsAck, setGpsAck] = useState(false);
+  const gpsOk = gps.replace(/\D/g, '').length >= 5 && gpsAck;
+  const sectionOn = isRent ? sections.partnerRent.enabled : sections.sell.enabled;
   const { profile } = useAccount();
   const [photos, setPhotos] = useState<PickedMedia[]>([]);
   const [video, setVideo] = useState<PickedMedia | null>(null);
@@ -43,7 +54,7 @@ function Form() {
 
   const fee = cfg && !cfg.free ? cfg.fee : 0;
   const priceN = parseInt(price.replace(/\D/g, ''), 10) || 0;
-  const valid = photos.length > 0 && title.trim().length >= 3 && priceN > 0 && phone.replace(/\D/g, '').length >= 9 && (!fee || (balance ?? 0) >= fee);
+  const valid = photos.length > 0 && title.trim().length >= 3 && priceN > 0 && phone.replace(/\D/g, '').length >= 9 && (!fee || (balance ?? 0) >= fee) && (!isRent || (hasPlace(place) && gpsOk));
 
   const addPhotos = async () => {
     setError(null);
@@ -80,23 +91,23 @@ function Form() {
         videoUrl = await uploadListingMedia(profile.id, video);
       }
       setBusy('…');
-      const r = await createListing({ title: title.trim(), price: priceN, description: desc.trim(), phone: phone.trim(), photos: urls, video: videoUrl });
+      const r = await createListing({ title: title.trim(), price: priceN, description: desc.trim(), phone: phone.trim(), photos: urls, video: videoUrl, kind: isRent ? 'rent' : 'sale', period, gps: isRent ? gps : undefined });
+      if (r.ok && isRent) await savePlace(r.id, place).catch(() => {});
       setBusy(null);
       if (r.ok) return setDone(r.status === 'active' ? t('ls.sentActive') : t('ls.sentPending'));
-      setError(r.error === 'balance' ? t('ls.errBalance') : r.error === 'too_many' ? t('ls.errMany') : r.error === 'disabled' ? t('sec.off.sell') : r.error === 'blocked' ? t('checkout.blocked') : r.error === 'login' ? t('acc.loginNeeded') : t('chat.error'));
+      setError(r.error === 'gps' ? t('gps.err') : r.error === 'balance' ? t('ls.errBalance') : r.error === 'too_many' ? t('ls.errMany') : r.error === 'disabled' ? t('sec.off.sell') : r.error === 'blocked' ? t('checkout.blocked') : r.error === 'login' ? t('acc.loginNeeded') : t('chat.error'));
     } catch (e) {
       setBusy(null);
       setError(e instanceof Error && e.message === 'too_big' ? t('ls.errBig') : t('chat.error'));
     }
   };
 
-  if (!sections.sell.enabled && !done)
+  if (!sectionOn && !done)
     return (
       <View style={{ padding: 16 }}>
         <Card style={{ alignItems: 'center', gap: 10 }}>
           <MaterialCommunityIcons name="tag-off" size={48} color={colors.danger} />
-          <Text style={{ fontSize: 16, fontWeight: '800', textAlign: 'center', color: colors.text }}>{t('sec.off.sell')}</Text>
-          {!!sections.sell.note && <Text style={{ color: colors.muted, textAlign: 'center' }}>{sections.sell.note}</Text>}
+          <Text style={{ fontSize: 16, fontWeight: '800', textAlign: 'center', color: colors.text }}>{isRent ? t('sec.off.rent') : t('sec.off.sell')}</Text>
         </Card>
       </View>
     );
@@ -108,6 +119,7 @@ function Form() {
           <MaterialCommunityIcons name="check-circle" size={56} color={colors.success} />
           <Text style={{ fontSize: 16, fontWeight: '800', textAlign: 'center', color: colors.text }}>{done}</Text>
           <Button title={t('ls.mine')} icon="format-list-bulleted" onPress={() => router.replace({ pathname: '/sell', params: { tab: 'mine' } })} />
+          {isRent && <Button title={t('tab.rent')} icon="bicycle-electric" variant="outline" onPress={() => router.replace('/rent')} />}
         </Card>
       </View>
     );
@@ -115,6 +127,7 @@ function Form() {
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
+        <Stack.Screen options={{ title: isRent ? t('pr.newTitle') : t('ls.new') }} />
         <Card style={{ gap: 10 }}>
           <Text style={styles.h}>{t('ls.photos')}</Text>
           <View style={styles.thumbs}>
@@ -158,16 +171,43 @@ function Form() {
 
         <Card style={{ gap: 12 }}>
           <Field label={t('ls.name')} value={title} onChangeText={setTitle} maxLength={80} />
-          <Field label={t('ls.price')} value={price} onChangeText={(v) => setPrice(v.replace(/[^\d ]/g, ''))} keyboardType="number-pad" placeholder="45 000" />
-          <Field label={t('ls.desc')} value={desc} onChangeText={setDesc} multiline maxLength={1500} />
+          <Field label={isRent ? t('pr.price') : t('ls.price')} value={price} onChangeText={(v) => setPrice(v.replace(/[^\d ]/g, ''))} keyboardType="number-pad" placeholder={isRent ? '500' : '45 000'} />
+          {isRent && (
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              {(['day', 'week', 'month'] as const).map((p) => (
+                <Chip key={p} label={t(`pr.p.${p}`)} active={period === p} onPress={() => setPeriod(p)} />
+              ))}
+            </View>
+          )}
+          <Field label={isRent ? t('pr.desc') : t('ls.desc')} value={desc} onChangeText={setDesc} multiline maxLength={1500} />
           <Field label={t('ls.phone')} value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="+996 700 123 456" />
         </Card>
+
+        {isRent && (
+          <Card style={{ gap: 10 }}>
+            <Text style={styles.h}>{t('pk.placeTitle')}</Text>
+            <PlaceEditor value={place} onChange={setPlace} />
+          </Card>
+        )}
+
+        {isRent && (
+          <Card style={{ gap: 10 }}>
+            <Text style={styles.h}>{t('gps.title')}</Text>
+            <Text style={{ color: colors.muted, fontSize: 13, lineHeight: 18 }}>{t('gps.hint')}</Text>
+            <Field label={t('gps.label')} value={gps} onChangeText={setGps} placeholder={t('gps.ph')} keyboardType="phone-pad" maxLength={40} />
+            <Pressable style={styles.ack} onPress={() => setGpsAck((v) => !v)} accessibilityRole="checkbox" accessibilityState={{ checked: gpsAck }}>
+              <MaterialCommunityIcons name={gpsAck ? 'checkbox-marked' : 'checkbox-blank-outline'} size={24} color={gpsAck ? colors.success : colors.muted} />
+              <Text style={{ flex: 1, color: colors.text, lineHeight: 20 }}>{t('gps.ack')}</Text>
+            </Pressable>
+            <Text style={styles.warn}>{t('gps.warn')}</Text>
+          </Card>
+        )}
 
         <View style={styles.info}>
           <MaterialCommunityIcons name={fee ? 'cash' : 'gift-outline'} size={20} color="#14532D" />
           <Text style={{ flex: 1, color: '#14532D', lineHeight: 20 }}>
             {fee ? t('ls.feePaid', { v: String(fee) }) + (balance !== null ? ` (${fmtSom(balance)})` : '') : t('ls.feeFree')}
-            {cfg?.moderation ? `\n${t('ls.moderation')}` : ''}
+            {(isRent ? cfg?.rentModeration : cfg?.moderation) ? `\n${t('ls.moderation')}` : ''}
           </Text>
         </View>
         {!!fee && balance !== null && balance < fee && <Button title={t('w.title')} icon="wallet-plus" variant="outline" onPress={() => router.push('/wallet')} />}
@@ -179,7 +219,7 @@ function Form() {
             <Text style={{ color: colors.muted }}>{busy}</Text>
           </View>
         ) : (
-          <Button title={t('ls.submit')} icon="send" disabled={!valid} onPress={submit} />
+          <Button title={isRent ? t('pr.newTitle') : t('ls.submit')} icon="send" disabled={!valid} onPress={submit} />
         )}
       </ScrollView>
     </KeyboardAvoidingView>
@@ -192,5 +232,7 @@ const styles = StyleSheet.create({
   thumb: { width: 76, height: 76, borderRadius: 12, backgroundColor: colors.bg },
   remove: { position: 'absolute', right: -6, top: -6, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.danger, alignItems: 'center', justifyContent: 'center' },
   videoRow: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.bg, borderRadius: radius.md, padding: 12 },
+  ack: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  warn: { color: '#991B1B', backgroundColor: '#FEF2F2', borderRadius: radius.md, padding: 10, fontSize: 13, lineHeight: 19, fontWeight: '700', overflow: 'hidden' },
   info: { flexDirection: 'row', gap: 8, backgroundColor: '#ECFDF5', borderRadius: radius.md, padding: 12, borderWidth: 1, borderColor: '#BBF7D0' },
 });

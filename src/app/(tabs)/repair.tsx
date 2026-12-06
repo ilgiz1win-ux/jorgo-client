@@ -126,10 +126,10 @@ export default function Repair() {
   const toggle = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
   const wantsOutcall = outcall && outcallAvailable;
   const outcallOk = !wantsOutcall || (!!profile && (balance ?? 0) >= fee && agree);
-  const valid = name.trim().length > 1 && phone.replace(/\D/g, '').length >= 9 && (selected.length > 0 || problem.trim().length > 3) && outcallOk;
+  const valid = name.trim().length > 1 && phone.replace(/\D/g, '').length >= 9 && ((shopOn && selected.length > 0) || problem.trim().length > 3) && outcallOk;
 
   const submit = async () => {
-    const chosen = SERVICES.filter((s) => selected.includes(s.id));
+    const chosen = shopOn ? SERVICES.filter((s) => selected.includes(s.id)) : [];
     const number = String(Date.now()).slice(-6);
     // Өтүнмө базага жазылат: мастердин панелине (же точканын мастерлерине) түшөт
     setSending(true);
@@ -188,27 +188,17 @@ export default function Repair() {
           </Pressable>
         )}
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          {(shopOn ? (['outcall', 'shop'] as const) : (['outcall'] as const)).map((m) => {
+          {(['outcall', 'shop'] as const).filter((m) => (m === 'outcall' ? outcallOn : shopOn)).map((m) => {
             const on = mode === m;
-            const off = m === 'outcall' && !outcallOn;
             return (
-              <Pressable key={m} onPress={() => switchMode(m)} disabled={off} style={[styles.mode, on && styles.modeOn, off && { opacity: 0.55 }]} accessibilityRole="tab" accessibilityState={{ selected: on, disabled: off }}>
-                <MaterialCommunityIcons name={m === 'outcall' ? (off ? 'car-off' : 'car-side') : 'store'} size={30} color={on ? '#fff' : off ? colors.muted : colors.primary} />
-                <Text style={[styles.modeTitle, on && { color: '#fff' }, off && { color: colors.muted }]}>{m === 'outcall' ? t('rm.outcall') : t('rm.shop')}</Text>
-                <Text style={[styles.modeSub, on && { color: colors.primarySoft }]}>{off ? t('rm.outcallPaused') : m === 'outcall' ? t('rm.outcallSub') : t('rm.shopSub')}</Text>
+              <Pressable key={m} onPress={() => switchMode(m)} style={[styles.mode, on && styles.modeOn]} accessibilityRole="tab" accessibilityState={{ selected: on }}>
+                <MaterialCommunityIcons name={m === 'outcall' ? 'car-side' : 'store'} size={30} color={on ? '#fff' : colors.primary} />
+                <Text style={[styles.modeTitle, on && { color: '#fff' }]}>{m === 'outcall' ? t('rm.outcall') : t('rm.shop')}</Text>
+                <Text style={[styles.modeSub, on && { color: colors.primarySoft }]}>{m === 'outcall' ? t('rm.outcallSub') : t('rm.shopSub')}</Text>
               </Pressable>
             );
           })}
         </View>
-        {!outcallOn && (
-          <View style={styles.offNote}>
-            <MaterialCommunityIcons name="car-off" size={20} color="#991B1B" />
-            <Text style={{ flex: 1, color: '#7F1D1D', fontWeight: '700', lineHeight: 20 }}>
-              {t('rm.outcallOff')}
-              {outcallCfg.note ? `\n${outcallCfg.note}` : ''}
-            </Text>
-          </View>
-        )}
         <Pressable style={styles.cta} onPress={() => router.push('/become-master')} accessibilityRole="button">
           <MaterialCommunityIcons name="account-hard-hat-outline" size={30} color={colors.primary} />
           <View style={{ flex: 1 }}>
@@ -239,8 +229,9 @@ export default function Repair() {
           </View>
         )}
 
-        <SectionTitle>{t('repair.services')}</SectionTitle>
-        {SERVICES.map((s) => {
+        {/* Админ «Оңдоо» бөлүмүн өчүрсө — кызматтар жана баалар да жашырылат */}
+        {shopOn && <SectionTitle>{t('repair.services')}</SectionTitle>}
+        {shopOn && SERVICES.map((s) => {
           const on = selected.includes(s.id);
           return (
             <Pressable key={s.id} onPress={() => toggle(s.id)} style={[styles.service, on && styles.serviceOn]}>

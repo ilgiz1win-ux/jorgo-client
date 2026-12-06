@@ -28,10 +28,10 @@ export type OutcallSettings = { enabled: boolean; note: string };
 export const DEFAULT_OUTCALL: OutcallSettings = { enabled: true, note: '' };
 
 // Башка бөлүмдөр: админ убактылуу өчүрөт (settings, key = 'sections')
-export type SectionKey = 'repair' | 'rent' | 'sell';
+export type SectionKey = 'repair' | 'rent' | 'sell' | 'partnerRent';
 export type SectionsSettings = Record<SectionKey, OutcallSettings>;
-export const SECTION_KEYS: SectionKey[] = ['repair', 'rent', 'sell'];
-export const DEFAULT_SECTIONS: SectionsSettings = { repair: { ...DEFAULT_OUTCALL }, rent: { ...DEFAULT_OUTCALL }, sell: { ...DEFAULT_OUTCALL } };
+export const SECTION_KEYS: SectionKey[] = ['repair', 'rent', 'sell', 'partnerRent'];
+export const DEFAULT_SECTIONS: SectionsSettings = { repair: { ...DEFAULT_OUTCALL }, rent: { ...DEFAULT_OUTCALL }, sell: { ...DEFAULT_OUTCALL }, partnerRent: { ...DEFAULT_OUTCALL } };
 
 export type Review = {
   id: string;

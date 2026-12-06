@@ -121,22 +121,15 @@ export default function Home() {
 
         <SectionTitle>{t('home.categories')}</SectionTitle>
         <View style={styles.cats}>
-          {HOME_TILES.filter((c) => !(c.key === 'repair' && !sections.repair.enabled) && !(c.key === 'rent' && !sections.rent.enabled)).map((c) => {
-            // Админ выездди өчүрсө — плитка калат, бирок «убактылуу жеткиликсиз» деп көрүнөт
-            const off = c.key === 'outcall' && !outcall.enabled;
+          {HOME_TILES.filter((c) => !(c.key === 'repair' && !sections.repair.enabled) && !(c.key === 'rent' && !sections.rent.enabled) && !(c.key === 'outcall' && !outcall.enabled)).map((c) => {
             return (
-              <Pressable key={c.key} style={[styles.cat, off && { opacity: 0.6 }]} onPress={() => router.push(c.href as never)} accessibilityRole="button">
-                <View style={[styles.catIcon, { backgroundColor: (off ? '#94A3B8' : c.color) + '1A' }]}>
-                  <MaterialCommunityIcons name={off ? 'car-off' : c.icon} size={28} color={off ? '#64748B' : c.color} />
+              <Pressable key={c.key} style={styles.cat} onPress={() => router.push(c.href as never)} accessibilityRole="button">
+                <View style={[styles.catIcon, { backgroundColor: c.color + '1A' }]}>
+                  <MaterialCommunityIcons name={c.icon} size={28} color={c.color} />
                 </View>
                 <Text style={styles.catText} numberOfLines={2}>
                   {t(c.label)}
                 </Text>
-                {off && (
-                  <Text style={{ fontSize: 10, fontWeight: '700', color: '#B91C1C', textAlign: 'center' }} numberOfLines={2}>
-                    {t('rm.outcallPaused')}
-                  </Text>
-                )}
               </Pressable>
             );
           })}

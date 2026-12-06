@@ -32,7 +32,7 @@ export function OutcallSwitch() {
         <MaterialCommunityIcons name={on ? 'car-side' : 'car-off'} size={24} color={on ? colors.success : colors.danger} />
         <View style={{ flex: 1 }}>
           <Text style={styles.h}>Выезд: {on ? 'иштеп жатат' : 'өчүрүлгөн'}</Text>
-          <Text style={styles.sub}>{on ? 'Кардарлар мастерди үйүнө чакыра алат.' : 'Кардарларга «Выезд временно недоступен» деп чыгат, выезд заказ бере албайт. Точкага алып келүү иштей берет.'}</Text>
+          <Text style={styles.sub}>{on ? 'Кардарлар мастерди үйүнө чакыра алат.' : 'Кардардын колдонмосунан выезд жашырылат, выезд заказ берилбейт. Точкага алып келүү иштей берет.'}</Text>
         </View>
         <Switch
           value={on}
