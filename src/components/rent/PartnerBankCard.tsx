@@ -52,6 +52,7 @@ export function PartnerBankCard({ ownerId, admin = false, onLoaded }: { ownerId:
   return (
     <Card style={[{ gap: 10 }, !b && !edit && { borderWidth: 1.5, borderColor: '#F59E0B', backgroundColor: '#FFFBEB' }]}>
       <Text style={styles.h}>🏦 {admin ? t('pb.titleAdmin') : t('pb.title')}</Text>
+      {!admin && <Text style={styles.muted}>{t('pb.flow')}</Text>}
       {!edit && b && (
         <View style={styles.cur}>
           <Text style={styles.bank}>{bankLabel(b)}</Text>

@@ -825,4 +825,5 @@ export const uz: Record<TKey, string> = {
   'pb.errHolder': "Qabul qiluvchi ismini kiriting",
   'pb.errBankName': "Bank nomini kiriting",
   'pb.to': "Qayerga",
+  'pb.flow': "Mijoz ijara haqini Jorgo’ga to‘laydi. Jorgo har hafta ulushingizni shu bankka o‘tkazadi.",
 };

@@ -65,6 +65,9 @@ export default function AdminPartner() {
           Партнерге акча которгондон кийин сумманы жана скриншотун кошуңуз — ал «Менин кирешем» бөлүмүндө көрөт. Мезгил: {wk.from.slice(8)}.{wk.from.slice(5, 7)}–{wk.to.slice(8)}.{wk.to.slice(5, 7)}
           {due > 0 ? ` · калды ${fmtSom(due)}` : ''}
         </Text>
+        <Text style={styles.sub}>
+          Кардарлар акчаны Jorgo'нун банкына төлөйт (аны «Баланс жана выезд акысы» → «Реквизит» бөлүмүндө өзүңүз коёсуз). Партнерге анын үлүшүн төмөнкү банкка которосуз.
+        </Text>
         <View style={[styles.dest, !bank && { borderColor: '#F59E0B', backgroundColor: '#FFFBEB' }]}>
           {bank ? (
             <Text style={{ color: colors.text, fontWeight: '700' }}>

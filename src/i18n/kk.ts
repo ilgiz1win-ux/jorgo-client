@@ -825,4 +825,5 @@ export const kk: Record<TKey, string> = {
   'pb.errHolder': "Алушының аты-жөнін жазыңыз",
   'pb.errBankName': "Банк атауын жазыңыз",
   'pb.to': "Қайда",
+  'pb.flow': "Клиент жалдау ақысын Jorgo-ға төлейді. Jorgo апта сайын үлесіңізді осы банкке аударады.",
 };

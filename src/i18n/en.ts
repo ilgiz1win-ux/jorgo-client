@@ -825,4 +825,5 @@ export const en: Record<TKey, string> = {
   'pb.errHolder': "Enter the recipient name",
   'pb.errBankName': "Enter the bank name",
   'pb.to': "To",
+  'pb.flow': "Customers pay the rent to Jorgo. Every week Jorgo transfers your share to this bank.",
 };

@@ -850,6 +850,7 @@ export const ky = {
   'pb.errHolder': "Алуучунун аты-жөнүн жазыңыз",
   'pb.errBankName': "Банктын атын жазыңыз",
   'pb.to': "Кайда",
+  'pb.flow': "Кардар ижара акысын Jorgo'го төлөйт. Jorgo сиздин үлүшүңүздү жума сайын ушул банкка которот.",
 };
 
 export type TKey = keyof typeof ky;

@@ -839,4 +839,5 @@ export const ru: Record<TKey, string> = {
   'pb.errHolder': "Укажите ФИО получателя",
   'pb.errBankName': "Укажите название банка",
   'pb.to': "Куда",
+  'pb.flow': "Клиент платит за аренду Jorgo. Jorgo каждую неделю переводит вашу долю на этот банк.",
 };
