@@ -2,6 +2,7 @@ import { Stack, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, Text } from 'react-native';
 import { RequireAccount } from '../../components/account/RequireAccount';
+import { PartnerBankCard } from '../../components/rent/PartnerBankCard';
 import { PartnerReportView } from '../../components/rent/PartnerReportView';
 import { colors } from '../../config/theme';
 import { useAccount } from '../../context/AccountContext';
@@ -31,7 +32,8 @@ function Report() {
   }, [profile]);
   useFocusEffect(load);
   return (
-    <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }} refreshControl={<RefreshControl refreshing={false} onRefresh={load} />}>
+    <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40, gap: 12 }} refreshControl={<RefreshControl refreshing={false} onRefresh={load} />}>
+      {!!profile && <PartnerBankCard ownerId={profile.id} />}
       {err ? <Text style={{ color: colors.danger }}>{err}</Text> : r ? <PartnerReportView r={r} /> : <ActivityIndicator color={colors.primary} />}
     </ScrollView>
   );

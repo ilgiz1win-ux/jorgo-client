@@ -304,7 +304,7 @@ export default function AdminWallets() {
           <Card style={{ gap: 12 }}>
             <Field label="Выезддин баасы (сом)" value={feeText} onChangeText={setFeeText} keyboardType="number-pad" />
             <Field
-              label="Толуктоо үчүн реквизиттер (кардарга көрүнөт)"
+              label="Кардарлар төлөй турган банк — Jorgo'нун реквизити (кардарга көрүнөт; бир нече банк жазса болот)"
               value={cfg.topupInfo}
               onChangeText={(v) => setCfg({ ...cfg, topupInfo: v })}
               multiline
