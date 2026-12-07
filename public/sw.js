@@ -21,6 +21,8 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   // Барактар: адегенде интернеттен (жаңы версия), болбосо сакталганынан
+  // /links/ — Instagram үчүн өзүнчө барак, колдонмонун кабыгына сакталбайт
+  if (req.mode === 'navigate' && url.pathname.includes('/links')) return;
   if (req.mode === 'navigate') {
     event.respondWith(
       fetch(req)
