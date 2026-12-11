@@ -8,7 +8,7 @@ import { colors, radius } from '../../config/theme';
 import { useAccount } from '../../context/AccountContext';
 import { TKey, useT } from '../../i18n';
 import { formatPrice, openWhatsApp } from '../../lib/format';
-import { deleteListing, fetchListing, Listing, setListingStatus } from '../../lib/listings';
+import { cityOf, deleteListing, fetchListing, Listing, setListingStatus } from '../../lib/listings';
 
 const confirm = (text: string, yes: string, no: string): Promise<boolean> => {
   if (Platform.OS === 'web') return Promise.resolve(typeof window !== 'undefined' && window.confirm(text));
@@ -89,6 +89,7 @@ export default function ListingView() {
           {isRent && l.period ? <Text style={{ fontSize: 18, color: colors.muted }}> / {t(`pr.p.${l.period}` as TKey)}</Text> : null}
         </Text>
         <Text style={styles.title}>{l.title}</Text>
+        <Text style={styles.city}>📍 {cityOf(l)}</Text>
         <Text style={styles.date}>{new Date(l.createdAt).toLocaleDateString('ru-RU')}</Text>
 
         {!!l.video && (
@@ -158,6 +159,7 @@ const styles = StyleSheet.create({
   status: { alignSelf: 'flex-start', backgroundColor: colors.bg, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, fontWeight: '800', color: colors.text, overflow: 'hidden' },
   price: { fontSize: 28, fontWeight: '900', color: colors.primary },
   title: { fontSize: 19, fontWeight: '800', color: colors.text },
+  city: { fontSize: 15, fontWeight: '800', color: colors.text },
   date: { fontSize: 13, color: colors.muted },
   video: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: '#111827', borderRadius: radius.lg, paddingVertical: 14 },
   safety: { fontSize: 12.5, color: colors.muted, lineHeight: 18 },
