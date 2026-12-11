@@ -826,4 +826,11 @@ export const en: Record<TKey, string> = {
   'pb.errBankName': "Enter the bank name",
   'pb.to': "To",
   'pb.flow': "Customers pay the rent to Jorgo. Every week Jorgo transfers your share to this bank.",
+  'ct.hint': "Which city is the bike sold in?",
+  'ct.hintRent': "Which city is the bike rented out in?",
+  'ct.other': "Other city",
+  'ct.otherLabel': "City or village",
+  'ct.otherPh': "e.g. Kemin",
+  'ct.all': "All cities",
+  'ct.empty': "No listings in {c} yet",
 };

@@ -27,13 +27,17 @@ export type Listing = {
   createdAt: string;
   kind: ListingKind;
   period?: RentPeriod;
+  city: string;
 };
 export type ListingSettings = { free: boolean; fee: number; moderation: boolean; rentModeration: boolean };
 export const DEFAULT_LISTING_SETTINGS: ListingSettings = { free: true, fee: 200, moderation: true, rentModeration: true };
 export const MAX_PHOTOS = 8;
+// Велосипед кайсы шаарда сатылат / ижарага берилет (043_listing_city.sql). Тизмеде жок болсо — өзү жазат.
+export const DEFAULT_CITY = 'Бишкек';
+export const CITIES = ['Бишкек', 'Ош', 'Жалал-Абад', 'Каракол', 'Токмок', 'Кара-Балта', 'Кант', 'Нарын', 'Талас', 'Баткен', 'Балыкчы', 'Чолпон-Ата', 'Өзгөн', 'Кара-Суу', 'Кызыл-Кыя', 'Таш-Көмүр', 'Майлуу-Суу', 'Сокулук', 'Беловодское'] as const;
 export const MAX_VIDEO_MB = 50;
 
-type Row = { id: string; user_id: string; title: string; price: number; description: string; phone: string; photos: string[]; video: string | null; status: ListingStatus; fee: number; note: string; created_at: string; kind?: ListingKind; period?: RentPeriod | null };
+type Row = { id: string; user_id: string; title: string; price: number; description: string; phone: string; photos: string[]; video: string | null; status: ListingStatus; fee: number; note: string; created_at: string; kind?: ListingKind; period?: RentPeriod | null; city?: string | null };
 const fromRow = (r: Row): Listing => ({
   id: r.id,
   userId: r.user_id,
@@ -49,6 +53,7 @@ const fromRow = (r: Row): Listing => ({
   createdAt: r.created_at,
   kind: r.kind ?? 'sale',
   period: r.period ?? undefined,
+  city: r.city || DEFAULT_CITY,
 });
 
 const L_LIST = 'jorgo.local.listings';
@@ -174,9 +179,10 @@ export async function uploadListingMedia(userId: string, m: PickedMedia): Promis
 // ---------- Жарыя берүү ----------
 export type CreateResult = { ok: true; id: string; status: ListingStatus } | { ok: false; error: 'login' | 'gps' | 'balance' | 'blocked' | 'too_many' | 'disabled' | 'error'; message?: string };
 
-export async function createListing(input: { title: string; price: number; description: string; phone: string; photos: string[]; video?: string; kind?: ListingKind; period?: RentPeriod; gps?: string }): Promise<CreateResult> {
+export async function createListing(input: { title: string; price: number; description: string; phone: string; photos: string[]; video?: string; kind?: ListingKind; period?: RentPeriod; gps?: string; city?: string }): Promise<CreateResult> {
   const kind: ListingKind = input.kind ?? 'sale';
-  const { gps, ...rest } = input;
+  const { gps, city: cityIn, ...rest } = input;
+  const city = (cityIn ?? '').trim().slice(0, 40) || DEFAULT_CITY;
   // Ижарага берүүдө GPS трекердин номери милдеттүү (кеминде 5 цифра)
   if (kind === 'rent' && (gps ?? '').replace(/\D/g, '').length < 5) return { ok: false, error: 'gps' };
   if (!supabase) {
@@ -189,7 +195,7 @@ export async function createListing(input: { title: string; price: number; descr
     if (fee > 0 && (await localBalanceOf(uid)) < fee) return { ok: false, error: 'balance' };
     const all = await read<Listing[]>(L_LIST, []);
     const modr = kind === 'rent' ? cfg.rentModeration : cfg.moderation;
-    const l: Listing = { id: newId('ls'), userId: uid, ...rest, kind, period: kind === 'rent' ? (input.period ?? 'day') : undefined, status: modr ? 'pending' : 'active', fee, note: '', createdAt: new Date().toISOString() };
+    const l: Listing = { id: newId('ls'), userId: uid, ...rest, city, kind, period: kind === 'rent' ? (input.period ?? 'day') : undefined, status: modr ? 'pending' : 'active', fee, note: '', createdAt: new Date().toISOString() };
     await write(L_LIST, [l, ...all]);
     if (kind === 'rent') await write(L_GPS, { ...(await read<Record<string, string>>(L_GPS, {})), [l.id]: (gps ?? '').trim() });
     if (fee > 0) await localWalletAdd(uid, -fee, 'adjust', `Жарыя: ${input.title}`);
@@ -205,6 +211,7 @@ export async function createListing(input: { title: string; price: number; descr
     p_kind: kind,
     p_period: kind === 'rent' ? (input.period ?? 'day') : null,
     p_gps: kind === 'rent' ? (gps ?? '').trim() : null,
+    p_city: city,
   });
   if (error) {
     const m = error.message;
@@ -263,3 +270,6 @@ export async function updateListingGps(listingId: string, gps: string): Promise<
   const { error } = await supabase.from('listing_gps').update({ gps_number: gps.trim().slice(0, 40) }).eq('listing_id', listingId);
   if (error) throw error;
 }
+
+// Эски жарыяларда (демо) шаар жок болушу мүмкүн
+export const cityOf = (l: Pick<Listing, 'city'>) => (l.city || '').trim() || DEFAULT_CITY;
