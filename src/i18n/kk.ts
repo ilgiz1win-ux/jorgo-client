@@ -269,7 +269,7 @@ export const kk: Record<TKey, string> = {
   'acc.noNotifications': 'Әзірге хабарландыру жоқ',
   'acc.noRents': 'Әзірге жал жоқ',
   'acc.paymentsText': 'Төлем жалға алу басталғанда дүкенде қабылданады: қолма-қол, MBANK немесе O!Деньги аударымы арқылы. Картаны қосымшаға байлау кейінірек қосылады.',
-  'acc.loginNeeded': 'Жалға алуды рәсімдеу үшін аккаунтқа кіріңіз',
+  'acc.loginNeeded': "Жалғастыру үшін аккаунтқа кіріңіз",
   'acc.status.new': 'Қаралуда',
   'acc.status.active': 'Жалда',
   'acc.status.returned': 'Аяқталды',
