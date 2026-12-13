@@ -6,7 +6,7 @@ import { Card, Chip } from '../../components/ui';
 import { colors, radius } from '../../config/theme';
 import { formatPrice } from '../../lib/format';
 import { Booking, fetchListingBookings } from '../../lib/rentPickup';
-import { deleteListing, fetchAllListings, fetchListingGps, getListingSettings, Listing, ListingSettings, ListingStatus, saveListingSettings, setListingStatus } from '../../lib/listings';
+import { cityOf, deleteListing, fetchAllListings, fetchListingGps, getListingSettings, Listing, ListingSettings, ListingStatus, saveListingSettings, setListingStatus } from '../../lib/listings';
 
 const LABEL: Record<ListingStatus, string> = { pending: '⏳ Текшерүүдө', active: '🟢 Сатыкта', sold: '✅ Сатылды', hidden: '🙈 Жашырылган', rejected: '❌ Четке кагылды' };
 const FILTERS: (ListingStatus | 'all')[] = ['pending', 'active', 'sold', 'hidden', 'rejected', 'all'];
@@ -130,7 +130,7 @@ export default function AdminListings() {
             </View>
             {!!l.description && <Text style={{ color: colors.text }}>{l.description}</Text>}
             <Text style={styles.sub}>
-              {LABEL[l.status]} · 📞 {l.phone} · {new Date(l.createdAt).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+              {LABEL[l.status]} · 📍 {cityOf(l)} · 📞 {l.phone} · {new Date(l.createdAt).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
               {l.fee ? ` · акы ${l.fee} сом` : ''}
             </Text>
             {l.kind === 'rent' && <AdminGps listingId={l.id} />}

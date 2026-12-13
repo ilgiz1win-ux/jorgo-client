@@ -1,6 +1,6 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Chip } from '../ui';
 import { colors, radius } from '../../config/theme';
@@ -8,7 +8,7 @@ import { useAccount } from '../../context/AccountContext';
 import { useContent } from '../../context/ContentContext';
 import { TKey, useT } from '../../i18n';
 import { formatPrice } from '../../lib/format';
-import { fetchListings, fetchMyListings, getListingSettings, Listing, ListingSettings } from '../../lib/listings';
+import { cityOf, fetchListings, fetchMyListings, getListingSettings, Listing, ListingSettings } from '../../lib/listings';
 
 // Кардарлардын «Велосипедимди сатам» жарыялары: баары / меники
 export function SellList() {
@@ -20,6 +20,14 @@ export function SellList() {
   const [tab, setTab] = useState<'all' | 'mine'>(params.tab === 'mine' ? 'mine' : 'all');
   const [items, setItems] = useState<Listing[] | null>(null);
   const [cfg, setCfg] = useState<ListingSettings | null>(null);
+  const [city, setCity] = useState<string | null>(null);
+  // Жарыялар бар шаарлар (көбү биринчи)
+  const cities = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const l of items ?? []) m.set(cityOf(l), (m.get(cityOf(l)) ?? 0) + 1);
+    return [...m.entries()].sort((a, b) => b[1] - a[1]).map(([c, n]) => ({ c, n }));
+  }, [items]);
+  const shown = (items ?? []).filter((l) => tab === 'mine' || !city || cityOf(l) === city);
 
   const load = useCallback(async () => {
     getListingSettings().then(setCfg).catch(() => {});
@@ -53,13 +61,22 @@ export function SellList() {
         <Chip label={t('ls.mine')} active={tab === 'mine'} onPress={() => setTab('mine')} />
       </View>
 
+      {tab === 'all' && cities.length > 0 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingRight: 8 }}>
+          <Chip label={`📍 ${t('ct.all')}`} active={!city} onPress={() => setCity(null)} />
+          {cities.map(({ c, n }) => (
+            <Chip key={c} label={`${c} · ${n}`} active={city === c} onPress={() => setCity(c)} />
+          ))}
+        </ScrollView>
+      )}
+
       {items === null ? (
         <ActivityIndicator color={colors.primary} style={{ marginTop: 30 }} />
-      ) : items.length === 0 ? (
-        <Text style={styles.empty}>{tab === 'mine' ? t('ls.emptyMine') : t('ls.empty')}</Text>
+      ) : shown.length === 0 ? (
+        <Text style={styles.empty}>{tab === 'mine' ? t('ls.emptyMine') : city ? t('ct.empty', { c: city }) : t('ls.empty')}</Text>
       ) : (
         <View style={styles.grid}>
-          {items.map((l) => (
+          {shown.map((l) => (
             <Pressable key={l.id} style={styles.card} onPress={() => router.push({ pathname: '/sell/[id]', params: { id: l.id } })} accessibilityRole="button">
               <View>
                 <Image source={{ uri: l.photos[0] }} resizeMethod="resize" style={[styles.photo, l.status === 'sold' && { opacity: 0.5 }]} resizeMode="cover" />
@@ -78,6 +95,9 @@ export function SellList() {
                 </Text>
                 <Text style={styles.name} numberOfLines={2}>
                   {l.title}
+                </Text>
+                <Text style={styles.city} numberOfLines={1}>
+                  📍 {cityOf(l)}
                 </Text>
               </View>
             </Pressable>
@@ -103,4 +123,5 @@ const styles = StyleSheet.create({
   status: { position: 'absolute', left: 8, bottom: 8, backgroundColor: 'rgba(255,255,255,.95)', fontSize: 11, fontWeight: '800', color: colors.text, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, overflow: 'hidden' },
   price: { fontSize: 17, fontWeight: '900', color: colors.primary },
   name: { fontSize: 13.5, fontWeight: '600', color: colors.text },
+  city: { fontSize: 12, color: colors.muted, fontWeight: '600', marginTop: 2 },
 });

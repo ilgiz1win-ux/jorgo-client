@@ -4,12 +4,13 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { RequireAccount } from '../../components/account/RequireAccount';
 import { PlaceEditor } from '../../components/rent/RentPickup';
+import { CityPicker } from '../../components/sell/CityPicker';
 import { Button, Card, Chip, Field } from '../../components/ui';
 import { colors, radius } from '../../config/theme';
 import { useAccount } from '../../context/AccountContext';
 import { useContent } from '../../context/ContentContext';
 import { useT } from '../../i18n';
-import { createListing, getListingSettings, ListingSettings, RentPeriod, MAX_PHOTOS, MAX_VIDEO_MB, PickedMedia, pickPhotos, pickVideo, takePhoto, uploadListingMedia } from '../../lib/listings';
+import { createListing, DEFAULT_CITY, getListingSettings, ListingSettings, RentPeriod, MAX_PHOTOS, MAX_VIDEO_MB, PickedMedia, pickPhotos, pickVideo, takePhoto, uploadListingMedia } from '../../lib/listings';
 import { hasPlace, Place, savePlace } from '../../lib/rentPickup';
 import { fmtSom, myBalance } from '../../lib/wallet';
 
@@ -41,6 +42,7 @@ function Form() {
   const [price, setPrice] = useState('');
   const [desc, setDesc] = useState('');
   const [phone, setPhone] = useState(profile?.phone ?? '');
+  const [city, setCity] = useState(DEFAULT_CITY);
   const [cfg, setCfg] = useState<ListingSettings | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -54,7 +56,7 @@ function Form() {
 
   const fee = cfg && !cfg.free ? cfg.fee : 0;
   const priceN = parseInt(price.replace(/\D/g, ''), 10) || 0;
-  const valid = photos.length > 0 && title.trim().length >= 3 && priceN > 0 && phone.replace(/\D/g, '').length >= 9 && (!fee || (balance ?? 0) >= fee) && (!isRent || (hasPlace(place) && gpsOk));
+  const valid = city.trim().length >= 2 && photos.length > 0 && title.trim().length >= 3 && priceN > 0 && phone.replace(/\D/g, '').length >= 9 && (!fee || (balance ?? 0) >= fee) && (!isRent || (hasPlace(place) && gpsOk));
 
   const addPhotos = async () => {
     setError(null);
@@ -91,7 +93,7 @@ function Form() {
         videoUrl = await uploadListingMedia(profile.id, video);
       }
       setBusy('…');
-      const r = await createListing({ title: title.trim(), price: priceN, description: desc.trim(), phone: phone.trim(), photos: urls, video: videoUrl, kind: isRent ? 'rent' : 'sale', period, gps: isRent ? gps : undefined });
+      const r = await createListing({ title: title.trim(), price: priceN, description: desc.trim(), phone: phone.trim(), photos: urls, video: videoUrl, kind: isRent ? 'rent' : 'sale', period, gps: isRent ? gps : undefined, city: city.trim() });
       if (r.ok && isRent) await savePlace(r.id, place).catch(() => {});
       setBusy(null);
       if (r.ok) return setDone(r.status === 'active' ? t('ls.sentActive') : t('ls.sentPending'));
@@ -181,6 +183,10 @@ function Form() {
           )}
           <Field label={isRent ? t('pr.desc') : t('ls.desc')} value={desc} onChangeText={setDesc} multiline maxLength={1500} />
           <Field label={t('ls.phone')} value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="+996 700 123 456" />
+        </Card>
+
+        <Card style={{ gap: 10 }}>
+          <CityPicker value={city} onChange={setCity} rent={isRent} />
         </Card>
 
         {isRent && (

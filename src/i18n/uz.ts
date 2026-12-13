@@ -826,4 +826,11 @@ export const uz: Record<TKey, string> = {
   'pb.errBankName': "Bank nomini kiriting",
   'pb.to': "Qayerga",
   'pb.flow': "Mijoz ijara haqini Jorgo’ga to‘laydi. Jorgo har hafta ulushingizni shu bankka o‘tkazadi.",
+  'ct.hint': "Velosiped qaysi shaharda sotiladi?",
+  'ct.hintRent': "Velosiped qaysi shaharda ijaraga beriladi?",
+  'ct.other': "Boshqa shahar",
+  'ct.otherLabel': "Shahar yoki qishloq nomi",
+  'ct.otherPh': "Masalan: Kemin",
+  'ct.all': "Barcha shaharlar",
+  'ct.empty': "{c} shahrida hozircha e’lon yo‘q",
 };
