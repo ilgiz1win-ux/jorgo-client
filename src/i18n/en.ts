@@ -269,7 +269,7 @@ export const en: Record<TKey, string> = {
   'acc.noNotifications': 'No notifications yet',
   'acc.noRents': 'No rentals yet',
   'acc.paymentsText': 'Payment is taken at the shop when the rental starts: cash, MBANK or O!Dengi transfer. Linking a card in the app will come later.',
-  'acc.loginNeeded': 'Sign in to rent a bike',
+  'acc.loginNeeded': "Sign in to continue",
   'acc.status.new': 'Under review',
   'acc.status.active': 'Rented',
   'acc.status.returned': 'Finished',

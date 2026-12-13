@@ -294,7 +294,7 @@ export const ky = {
   'acc.noNotifications': "Азырынча билдирме жок",
   'acc.noRents': "Азырынча ижара жок",
   'acc.paymentsText': "Төлөм ижара башталганда дүкөндө кабыл алынат: накталай, MBANK же O!Деньги которуу аркылуу. Картаны колдонмого байлоо жакында кошулат.",
-  'acc.loginNeeded': "Ижараны тариздөө үчүн аккаунтка кириңиз",
+  'acc.loginNeeded': "Улантуу үчүн аккаунтка кириңиз",
   'acc.status.new': "Каралууда",
   'acc.status.active': "Ижарада",
   'acc.status.returned': "Аяктады",

@@ -282,7 +282,7 @@ export const ru: Record<TKey, string> = {
   'acc.noNotifications': "Пока нет уведомлений",
   'acc.noRents': "Пока нет аренд",
   'acc.paymentsText': "Оплата принимается в магазине при начале аренды: наличными, переводом MBANK или O!Деньги. Привязка карты в приложении появится позже.",
-  'acc.loginNeeded': "Войдите в аккаунт, чтобы оформить аренду",
+  'acc.loginNeeded': "Войдите в аккаунт, чтобы продолжить",
   'acc.status.new': "На рассмотрении",
   'acc.status.active': "В аренде",
   'acc.status.returned': "Завершена",

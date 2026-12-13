@@ -269,7 +269,7 @@ export const uz: Record<TKey, string> = {
   'acc.noNotifications': "Hozircha bildirishnoma yo'q",
   'acc.noRents': "Hozircha ijara yo'q",
   'acc.paymentsText': "To'lov ijara boshlanganda do'konda qabul qilinadi: naqd, MBANK yoki O!Dengi o'tkazmasi orqali. Kartani ilovaga ulash keyinroq qo'shiladi.",
-  'acc.loginNeeded': 'Ijarani rasmiylashtirish uchun akkauntga kiring',
+  'acc.loginNeeded': "Davom etish uchun akkauntga kiring",
   'acc.status.new': "Ko'rib chiqilmoqda",
   'acc.status.active': 'Ijarada',
   'acc.status.returned': 'Tugadi',
