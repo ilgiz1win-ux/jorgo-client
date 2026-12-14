@@ -13,7 +13,7 @@ import { formatPrice } from '../../lib/format';
 import { AdminOverview } from '../../components/admin/AdminOverview';
 import { FinancePanel } from '../../components/admin/FinancePanel';
 import { SectionSwitches } from '../../components/admin/SectionSwitches';
-import { WebPushPrompt } from '../../components/WebPushPrompt';
+import { AdminPushCard } from '../../components/admin/AdminPushCard';
 import { StatsPanel } from '../../components/admin/StatsPanel';
 import { RENT_SECTIONS, SECTIONS } from '../../components/admin/sections';
 import { useAdminBadges } from '../../components/admin/useAdminBadges';
@@ -75,7 +75,7 @@ export default function AdminHome() {
           </Text>
         </View>
 
-        <WebPushPrompt />
+        {isRemote && <AdminPushCard />}
         <SectionSwitches />
 
         <AdminOverview />
