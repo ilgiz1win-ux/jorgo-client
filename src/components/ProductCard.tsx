@@ -9,11 +9,12 @@ import { BADGES, getCategory, Product, productPhotos } from '../data/products';
 import { formatPrice } from '../lib/format';
 import { useT } from '../i18n';
 
-export function ProductImage({ product, size = 64, height = 110 }: { product: Product; size?: number; height?: number }) {
+// height: 'square' — карточкада сүрөт чоң, төрт бурчтуу болот
+export function ProductImage({ product, size = 64, height = 110 }: { product: Product; size?: number; height?: number | 'square' }) {
   const cat = getCategory(product.category);
   const photo = productPhotos(product)[0];
   return (
-    <View style={[styles.image, { height, backgroundColor: cat.color + '18' }]}>
+    <View style={[styles.image, height === 'square' ? { width: '100%', aspectRatio: 1 } : { height }, { backgroundColor: cat.color + '18' }]}>
       {photo || product.image ? (
         <Image source={photo ? { uri: photo } : product.image!} resizeMethod="resize" style={styles.photo} resizeMode="cover" accessibilityLabel={product.name} />
       ) : (
@@ -32,7 +33,7 @@ export function ProductCard({ product }: { product: Product }) {
     <Link href={`/product/${product.id}`} asChild>
       <PressScale outerStyle={{ flex: 1 }} style={styles.card}>
         <View>
-          <ProductImage product={product} />
+          <ProductImage product={product} size={72} height="square" />
           {discount > 0 && (
             <View style={styles.badge}>
               <Text style={styles.badgeText}>-{discount}%</Text>
@@ -80,8 +81,8 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.card,
     borderRadius: radius.lg,
-    padding: 10,
-    gap: 8,
+    padding: 8,
+    gap: 6,
     borderWidth: 1,
     borderColor: colors.border,
   },
