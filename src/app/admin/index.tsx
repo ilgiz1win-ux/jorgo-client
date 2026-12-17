@@ -15,14 +15,13 @@ import { FinancePanel } from '../../components/admin/FinancePanel';
 import { SectionSwitches } from '../../components/admin/SectionSwitches';
 import { AdminPushCard } from '../../components/admin/AdminPushCard';
 import { StatsPanel } from '../../components/admin/StatsPanel';
-import { RENT_SECTIONS, SECTIONS } from '../../components/admin/sections';
-import { useAdminBadges } from '../../components/admin/useAdminBadges';
+import { COMMON_SECTIONS, forRole, SECTIONS } from '../../components/admin/sections';
+import { PanelSwitch, TileGrid } from '../../components/admin/PanelTiles';
 import { useWide } from '../../components/admin/useWide';
 
 export default function AdminHome() {
   const { products, promos, loading, refresh, saveProduct, seedProducts } = useCatalog();
-  const { logout, email } = useAdminAuth();
-  const { unread, chatUnread, newRepairs } = useAdminBadges();
+  const { logout, email, role } = useAdminAuth();
   const wide = useWide();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<CategoryId | 'all'>('all');
@@ -75,15 +74,16 @@ export default function AdminHome() {
           </Text>
         </View>
 
+        <PanelSwitch current="shop" />
         {isRemote && <AdminPushCard />}
-        <SectionSwitches />
+        {role === 'all' && <SectionSwitches />}
 
-        <AdminOverview />
+        {role === 'all' && <AdminOverview />}
 
         <View style={[{ gap: 12 }, wide && { flexDirection: 'row', alignItems: 'flex-start', gap: 16 }]}>
           <View style={[{ gap: 12 }, wide && { flex: 1 }]}>
-            <Text style={styles.group}>💼 КАРЖЫ ЖАНА АБАЛ</Text>
-            <FinancePanel embedded />
+            {role === 'all' && <Text style={styles.group}>💼 КАРЖЫ ЖАНА АБАЛ</Text>}
+            {role === 'all' && <FinancePanel embedded />}
           </View>
           <View style={[{ gap: 12 }, wide && { flex: 1 }]}>
             <Text style={styles.group}>📈 САЙТКА КИРҮҮЛӨР</Text>
@@ -100,46 +100,9 @@ export default function AdminHome() {
           <Stat icon="bullhorn" label="Акция" value={stats.promos} color="#7C3AED" />
         </View>
 
-        {!wide && <Text style={styles.group}>🚲 ИЖАРА</Text>}
-        <View style={[styles.tiles, wide && { display: 'none' }]}>
-          {RENT_SECTIONS.map((t) => (
-            <Pressable key={t.href} style={[styles.tile, { backgroundColor: t.color }]} onPress={() => router.push(t.href)}>
-              <MaterialCommunityIcons name={t.icon} size={26} color="#fff" />
-              <Text style={styles.tileTitle}>{t.title}</Text>
-              <Text style={styles.tileText} numberOfLines={2}>
-                {t.text}
-              </Text>
-              {t.href === '/admin/notifications' && unread > 0 && (
-                <View style={styles.badge}>
-                  <Text style={styles.badgeText}>{unread > 99 ? '99+' : unread}</Text>
-                </View>
-              )}
-            </Pressable>
-          ))}
-        </View>
-
         {!wide && <Text style={styles.group}>🛒 ДҮКӨН</Text>}
-        <View style={[styles.tiles, wide && { display: 'none' }]}>
-          {SECTIONS.map((t) => (
-            <Pressable key={t.href} style={[styles.tile, { backgroundColor: t.color }]} onPress={() => router.push(t.href)}>
-              <MaterialCommunityIcons name={t.icon} size={26} color="#fff" />
-              <Text style={styles.tileTitle}>{t.title}</Text>
-              <Text style={styles.tileText} numberOfLines={2}>
-                {t.text}
-              </Text>
-              {t.href === '/admin/chats' && chatUnread > 0 && (
-                <View style={styles.badge}>
-                  <Text style={styles.badgeText}>{chatUnread > 99 ? '99+' : chatUnread}</Text>
-                </View>
-              )}
-              {t.href === '/admin/repairs' && newRepairs > 0 && (
-                <View style={styles.badge}>
-                  <Text style={styles.badgeText}>{newRepairs > 99 ? '99+' : newRepairs}</Text>
-                </View>
-              )}
-            </Pressable>
-          ))}
-        </View>
+        {!wide && <TileGrid tiles={forRole(role, SECTIONS)} />}
+        {!wide && role === 'all' && <TileGrid tiles={COMMON_SECTIONS} />}
 
         {error && <Text style={{ color: colors.danger }}>{error}</Text>}
 

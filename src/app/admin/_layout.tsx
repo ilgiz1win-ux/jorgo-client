@@ -1,15 +1,17 @@
-import { Redirect, Stack } from 'expo-router';
+import { Redirect, Stack, usePathname } from 'expo-router';
 import { APP_VARIANT } from '../../config/variant';
 import { ActivityIndicator, View } from 'react-native';
 import { AdminLogin } from '../../components/admin/AdminLogin';
 import { AdminSidebar } from '../../components/admin/AdminSidebar';
 import { useWide } from '../../components/admin/useWide';
+import { canOpen } from '../../components/admin/sections';
 import { adminColors, colors } from '../../config/theme';
 import { AdminAuthProvider, useAdminAuth } from '../../context/AdminAuthContext';
 
 function Gate() {
-  const { ready, authed } = useAdminAuth();
+  const { ready, authed, role } = useAdminAuth();
   const wide = useWide();
+  const path = usePathname();
   if (!ready) {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
@@ -18,6 +20,10 @@ function Gate() {
     );
   }
   if (!authed) return <AdminLogin />;
+  // Ижара админи — ижара панелине, дүкөн админи — дүкөн панелине гана
+  const isHome = path === '/admin' || path === '/admin/' || path === '/';
+  if (role === 'rent' && isHome) return <Redirect href="/admin/ijara" />;
+  if (!isHome && !canOpen(role, path)) return <Redirect href={role === 'rent' ? '/admin/ijara' : '/admin'} />;
   const stack = (
     <Stack
       screenOptions={{
@@ -28,7 +34,8 @@ function Gate() {
         headerBackTitle: 'Артка',
       }}
     >
-      <Stack.Screen name="index" options={{ title: 'Админ панель' }} />
+      <Stack.Screen name="index" options={{ title: role === 'shop' ? 'Дүкөн панели' : 'Админ панель' }} />
+      <Stack.Screen name="ijara" options={{ title: 'Ижара панели' }} />
       <Stack.Screen name="product/[id]" options={{ title: 'Товар' }} />
       <Stack.Screen name="promos" options={{ title: 'Акциялар' }} />
       <Stack.Screen name="services" options={{ title: 'Оңдоо кызматтары' }} />

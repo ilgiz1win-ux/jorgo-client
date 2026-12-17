@@ -340,6 +340,16 @@ export async function setVerified(id: string, verified: boolean): Promise<void> 
   if (error) throw error;
 }
 
+// Админдин ролу: all — баары, rent — ижара панели гана, shop — дүкөн панели гана
+export type AdminRole = 'all' | 'rent' | 'shop';
+export async function fetchAdminRole(): Promise<AdminRole> {
+  if (!supabase) return 'all';
+  const { data, error } = await supabase.rpc('my_admin_role');
+  // 044_admin_roles.sql иштетиле элек болсо — мурдагыдай толук админ
+  if (error || (data !== 'rent' && data !== 'shop')) return 'all';
+  return data;
+}
+
 export async function checkIsAdmin(): Promise<boolean> {
   if (!supabase) return true;
   const { data, error } = await supabase.rpc('is_admin');

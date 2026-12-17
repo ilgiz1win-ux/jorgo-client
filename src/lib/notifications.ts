@@ -105,24 +105,36 @@ export function daysLeft(paidUntil?: string): number | null {
 export const fmtDay = (iso?: string) => (iso ? iso.slice(0, 10).split('-').reverse().join('.') : '—');
 
 // Админдер
-export type AdminUser = { userId: string; login: string };
+export type AdminRoleT = 'all' | 'rent' | 'shop';
+export type AdminUser = { userId: string; login: string; role: AdminRoleT };
+export const ROLE_LABEL: Record<AdminRoleT, string> = { all: 'Башкы админ (баары)', rent: 'Ижара админи', shop: 'Дүкөн админи' };
 export const loginLabel = (email: string) => {
   const m = email.match(/^(996)(\d{3})(\d{3})(\d{3})@phone\.jorgo\.app$/);
   return m ? `+${m[1]} ${m[2]} ${m[3]} ${m[4]}` : email;
 };
 
 export async function listAdmins(): Promise<AdminUser[]> {
-  if (!supabase) return [{ userId: 'local', login: 'Демо админ (PIN)' }];
+  if (!supabase) return [{ userId: 'local', login: 'Демо админ (PIN)', role: 'all' }];
   const { data, error } = await supabase.rpc('admin_list');
   if (error) throw error;
-  return (data as { user_id: string; login: string }[]).map((r) => ({ userId: r.user_id, login: loginLabel(r.login) }));
+  return (data as { user_id: string; login: string; role?: string }[]).map((r) => ({
+    userId: r.user_id,
+    login: loginLabel(r.login),
+    role: r.role === 'rent' || r.role === 'shop' ? r.role : 'all',
+  }));
 }
 
-export async function addAdmin(login: string): Promise<boolean> {
+export async function addAdmin(login: string, role: AdminRoleT = 'all'): Promise<boolean> {
   if (!supabase) return false;
-  const { data, error } = await supabase.rpc('admin_add', { p_login: login.trim() });
+  const { data, error } = await supabase.rpc('admin_add', { p_login: login.trim(), p_role: role });
   if (error) throw error;
   return data === true;
+}
+
+export async function setAdminRole(userId: string, role: AdminRoleT): Promise<void> {
+  if (!supabase) return;
+  const { error } = await supabase.rpc('admin_set_role', { p_user: userId, p_role: role });
+  if (error) throw error;
 }
 
 export async function removeAdmin(userId: string): Promise<void> {

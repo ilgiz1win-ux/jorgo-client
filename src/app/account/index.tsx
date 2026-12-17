@@ -37,19 +37,25 @@ export default function AccountMenu() {
       {ready && !profile && <Button title={t('acc.signIn')} icon="login" onPress={() => router.push('/account/login')} />}
 
       {profile && (
-        <MenuGroup>
+        <MenuGroup title={t('rr.shop')}>
           <MenuRow first icon="account-outline" label={t('acc.profile')} onPress={() => router.push('/account/profile')} />
-          <MenuRow
-            icon="folder-account-outline"
-            label={t('acc.documents')}
-            sub={docsReady(profile) ? (profile.verified ? t('acc.verified') : t('acc.notVerified')) : t('acc.documentsSub')}
-            onPress={() => router.push('/account/documents')}
-          />
           <MenuRow icon="wallet" label={t('w.menu', { v: balance === null ? '…' : fmtSom(balance) })} sub={t('w.menuSub')} onPress={() => router.push('/wallet')} />
+          <MenuRow icon="tag-outline" label={t('ls.mine')} onPress={() => router.push({ pathname: '/sell', params: { tab: 'mine' } })} />
           <MenuRow icon="star-outline" label={t('rv.title')} onPress={() => router.push('/review')} />
+        </MenuGroup>
+      )}
+
+      {profile && (
+        <MenuGroup title={t('rr.group')}>
+          <MenuRow
+            first
+            icon="card-account-details-outline"
+            label={t('rr.title')}
+            sub={docsReady(profile) ? (profile.verified ? t('acc.verified') : t('acc.notVerified')) : t('rr.sub')}
+            onPress={() => router.push('/account/rent-register')}
+          />
           <MenuRow icon="bicycle-electric" label={t('acc.myRents')} onPress={() => router.push('/account/rentals')} />
           <MenuRow icon="cash-multiple" label={t('pe.title')} sub={t('pe.menuSub')} onPress={() => router.push('/partner')} />
-          <MenuRow icon="tag-outline" label={t('ls.mine')} onPress={() => router.push({ pathname: '/sell', params: { tab: 'mine' } })} />
         </MenuGroup>
       )}
 
