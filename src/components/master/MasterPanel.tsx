@@ -269,6 +269,7 @@ function Panel() {
         <Image source={LOGO} style={styles.logo} resizeMode="contain" accessibilityLabel="Jorgo" />
         <MaterialCommunityIcons name="account-hard-hat" size={44} color={colors.muted} />
         <Text style={{ color: colors.muted, textAlign: 'center', fontSize: 15, lineHeight: 21 }}>{t('mp.notMaster2')}</Text>
+        {!!profile?.email && !profile.email.endsWith('.jorgo.app') && <Text style={{ color: colors.text, fontWeight: '800' }}>📧 {profile.email}</Text>}
         <Pressable onPress={() => signOut()} style={[styles.action, { borderColor: colors.primary, paddingHorizontal: 18 }]}>
           <Text style={{ color: colors.primary, fontWeight: '800' }}>{t('mp.otherAccount')}</Text>
         </Pressable>

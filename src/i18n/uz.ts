@@ -444,7 +444,7 @@ export const uz: Record<TKey, string> = {
   'ma.trialInfo': "Ishga qabul qilinsangiz, avval 1 oy bizning shoxobchada ishlaysiz. Keyin mijozlarga chiqib, usta panelidan buyurtma olasiz — login va parolni o'shanda beramiz.",
   'mp.login': "Usta sifatida kirish",
   'mp.loginSub': "Administrator Gmailingizni «Ustalar» bo‘limiga yozadi. Shu Gmail bilan kiring — pochtangizga kod keladi.",
-  'mp.notMaster2': "Bu usta akkaunti emas. Usta akkauntini faqat administrator yaratadi — login va parolni undan oling.",
+  'mp.notMaster2': "Bu akkaunt usta emas. Administrator shu Gmailni «Ustalar» bo‘limida ustaga yozishi kerak — so‘ng shu Gmail bilan qayta kiring.",
   'mp.otherAccount': "Boshqa akkaunt bilan kirish",
   'mp.myAccount': "Mening akkauntim",
   'mp.stat.today': "Bugun bajarildi",

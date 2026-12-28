@@ -444,7 +444,7 @@ export const en: Record<TKey, string> = {
   'ma.trialInfo': "If you're hired, you'll first work at one of our shops for 1 month. After that you'll start doing outcalls and taking jobs in the mechanic panel — we'll give you your login then.",
   'mp.login': "Mechanic sign-in",
   'mp.loginSub': "The admin adds your Gmail in the Mechanics section. Sign in with that Gmail — a code will come to your inbox.",
-  'mp.notMaster2': "This isn't a mechanic account. Only the admin creates mechanic accounts — ask them for your login.",
+  'mp.notMaster2': "This account is not a mechanic. The admin must add this Gmail to the mechanic in the Mechanics section — then sign in again with the same Gmail.",
   'mp.otherAccount': "Sign in with another account",
   'mp.myAccount': "My account",
   'mp.stat.today': "Done today",
