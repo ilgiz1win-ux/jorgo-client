@@ -9,7 +9,7 @@ import { useContent } from '../../context/ContentContext';
 import { BikeRepair, fetchBikeRepairs } from '../../lib/bikeRepairs';
 import { formatPrice } from '../../lib/format';
 import type { AdminMaster } from '../../lib/masterLogins';
-import { bishkekDay, fetchMasterPays, fetchPayouts, fetchShifts, hhmm, MasterPay, MasterPayout, MasterShift, payOf, saveMyPay, setMyOutcall, shiftEnd, shiftStart, workOf } from '../../lib/masterWork';
+import { bishkekDay, fetchMasterPays, fetchPayouts, fetchShifts, hhmm, MasterPay, MasterPayout, MasterShift, payOf, shiftsOfDay, saveMyPay, setMyOutcall, shiftEnd, shiftStart, workOf } from '../../lib/masterWork';
 
 const dayMinus = (n: number) => bishkekDay(new Date(Date.now() - n * 86400000));
 
@@ -21,7 +21,7 @@ export function MasterWork({ me, actions, embedded }: { me: AdminMaster | null; 
   const [repairs, setRepairs] = useState<BikeRepair[]>([]);
   const [pay, setPay] = useState<MasterPay | null>(null);
   const [payouts, setPayouts] = useState<MasterPayout[]>([]);
-  const [shift, setShift] = useState<MasterShift | null>(null);
+  const [todayShifts, setTodayShifts] = useState<MasterShift[]>([]);
   const [outcall, setOutcall] = useState(false);
   const [askOutcall, setAskOutcall] = useState(false);
   const [askEnd, setAskEnd] = useState(false);
@@ -29,6 +29,8 @@ export function MasterWork({ me, actions, embedded }: { me: AdminMaster | null; 
   const [err, setErr] = useState<string | null>(null);
   const [showPay, setShowPay] = useState(false);
 
+  const last = todayShifts[todayShifts.length - 1];
+  const working = !!last && !last.endedAt;
   const mine = me ? masters.find((m) => m.id === me.id) : undefined;
   useEffect(() => {
     if (mine) setOutcall(mine.outcall);
@@ -42,7 +44,7 @@ export function MasterWork({ me, actions, embedded }: { me: AdminMaster | null; 
       setRepairs(r);
       setPay(payOf(p, me.id));
       setPayouts(po);
-      setShift(sh.find((s) => s.day === bishkekDay()) ?? null);
+      setTodayShifts(shiftsOfDay(sh, bishkekDay()));
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     }
@@ -93,31 +95,34 @@ export function MasterWork({ me, actions, embedded }: { me: AdminMaster | null; 
       )}
       {err && <Text style={{ color: colors.danger }}>{err}</Text>}
 
-      {/* Жумушка чыгуу */}
-      <Card style={[styles.box, { borderColor: shift ? colors.success : colors.primary }]}>
-        {shift ? (
-          <>
-            <Text style={[styles.big, { color: colors.success }]}>✅ Жумушка келдиңиз: {hhmm(shift.startedAt)}</Text>
-            {shift.endedAt ? (
-              <Text style={styles.line}>🏁 Жумуштан кеттиңиз: {hhmm(shift.endedAt)}</Text>
-            ) : askEnd ? (
-              <View style={{ gap: 8 }}>
-                <Text style={styles.line}>Жумуштан кетесизби?</Text>
-                <View style={styles.row}>
-                  <Button title="Жок" variant="outline" onPress={() => setAskEnd(false)} style={{ flex: 1 }} />
-                  <Button title="Ооба, кеттим" icon="exit-run" onPress={() => { setAskEnd(false); act(() => shiftEnd(me.id)); }} style={{ flex: 1 }} />
-                </View>
+      {/* Жумушка чыгуу: бир күндө бир нече жолу келип-кетсе болот */}
+      <Card style={[styles.box, { borderColor: working ? colors.success : colors.primary }]}>
+        {todayShifts.map((s, i) => (
+          <View key={s.id} style={{ gap: 2 }}>
+            <Text style={[i === 0 ? styles.big : styles.line, { color: colors.success, fontWeight: '800' }]}>
+              {i === 0 ? '✅ Жумушка келдиңиз' : '🔁 Кайра келдиңиз'}: {hhmm(s.startedAt)}
+            </Text>
+            {!!s.endedAt && <Text style={styles.line}>🏁 Жумуштан кеттиңиз: {hhmm(s.endedAt)}</Text>}
+          </View>
+        ))}
+        {working ? (
+          askEnd ? (
+            <View style={{ gap: 8 }}>
+              <Text style={styles.line}>Жумуштан кетесизби?</Text>
+              <View style={styles.row}>
+                <Button title="Жок" variant="outline" onPress={() => setAskEnd(false)} style={{ flex: 1 }} />
+                <Button title="Ооба, кеттим" icon="exit-run" onPress={() => { setAskEnd(false); act(() => shiftEnd(me.id)); }} style={{ flex: 1 }} />
               </View>
-            ) : (
-              <Button title="Жумуштан кеттим" icon="exit-run" variant="outline" onPress={() => setAskEnd(true)} disabled={busy} />
-            )}
-          </>
+            </View>
+          ) : (
+            <Button title="Жумуштан кеттим" icon="exit-run" variant="outline" onPress={() => setAskEnd(true)} disabled={busy} />
+          )
         ) : (
           <>
-            <Text style={styles.line}>Жумушка келгенде басыңыз — админге саат канчада келгениңиз көрүнөт.</Text>
+            {todayShifts.length === 0 && <Text style={styles.line}>Жумушка келгенде басыңыз — админге саат канчада келгениңиз көрүнөт.</Text>}
             <Pressable style={[styles.startBtn, busy && { opacity: 0.6 }]} disabled={busy} onPress={() => act(() => shiftStart(me.id, me.branch))} accessibilityRole="button">
               <MaterialCommunityIcons name="account-clock" size={30} color="#fff" />
-              <Text style={styles.startTxt}>Жумушка чыктым</Text>
+              <Text style={styles.startTxt}>{todayShifts.length ? 'Кайра жумушка чыктым' : 'Жумушка чыктым'}</Text>
             </Pressable>
           </>
         )}

@@ -10,7 +10,7 @@ import { useContent } from '../../context/ContentContext';
 import type { Master } from '../../data/content';
 import { BikeRepair, fetchBikeRepairs } from '../../lib/bikeRepairs';
 import { formatPrice } from '../../lib/format';
-import { addPayout, bishkekDay, deletePayout, fetchMasterPays, fetchPayouts, fetchShifts, hhmm, MasterPay, MasterPayout, MasterShift, payOf, saveMasterPay, workOf } from '../../lib/masterWork';
+import { addPayout, bishkekDay, deletePayout, fetchMasterPays, fetchPayouts, fetchShifts, MasterPay, MasterPayout, MasterShift, payOf, saveMasterPay, shiftsOfDay, shiftsText, workOf } from '../../lib/masterWork';
 
 const PERIODS = [
   { id: 'day', label: 'Бүгүн', days: 0 },
@@ -74,7 +74,7 @@ export default function MasterWork() {
     }
     return { earned, paid, services };
   }, [list, pays, inPeriod, payouts, since]);
-  const came = shifts.filter((s) => s.day === today).length;
+  const came = new Set(shifts.filter((s) => s.day === today).map((s) => s.masterId)).size;
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40 }} refreshControl={<RefreshControl refreshing={busy} onRefresh={load} />} keyboardShouldPersistTaps="handled">
@@ -143,7 +143,8 @@ function MasterCard(props: {
 }) {
   const { m, pay, payouts, shifts, open } = props;
   const today = bishkekDay();
-  const shift = shifts.find((s) => s.day === today);
+  const todays = shiftsOfDay(shifts, today);
+  const shift = todays[0];
   const wToday = workOf(props.todayList, m, pay.percent);
   const wPeriod = workOf(props.period, m, pay.percent);
   const wAll = workOf(props.all, m, pay.percent);
@@ -183,7 +184,7 @@ function MasterCard(props: {
             {m.name} <Text style={styles.pct}>· {pay.percent}%</Text>
           </Text>
           <Text style={[styles.line, { color: shift ? colors.success : '#B45309', fontWeight: '800' }]}>
-            {shift ? `🕘 Жумушка келди: ${hhmm(shift.startedAt)}${shift.endedAt ? ` · кетти: ${hhmm(shift.endedAt)}` : ''}` : '⏳ Бүгүн жумушка келе элек'}
+            {shift ? `🕘 Жумушта: ${shiftsText(todays)}` : '⏳ Бүгүн жумушка келе элек'}
           </Text>
           <Text style={styles.small}>
             {[m.branch && `📍 ${m.branch}`, m.outcall ? '🚗 Выездге чыгат' : '🏠 Выезд өчүк'].filter(Boolean).join(' · ')}
@@ -244,10 +245,9 @@ function MasterCard(props: {
           ))}
 
           {shifts.length > 0 && <Text style={styles.h}>🕘 Жумушка келген убакыт</Text>}
-          {shifts.slice(0, 14).map((s) => (
-            <Text key={s.day} style={styles.line}>
-              {new Date(s.day + 'T00:00:00').toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', weekday: 'short' })}: келди {hhmm(s.startedAt)}
-              {s.endedAt ? ` · кетти ${hhmm(s.endedAt)}` : ''}
+          {[...new Set(shifts.map((s) => s.day))].slice(0, 14).map((d) => (
+            <Text key={d} style={styles.line}>
+              {new Date(d + 'T00:00:00').toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', weekday: 'short' })}: {shiftsText(shiftsOfDay(shifts, d))}
             </Text>
           ))}
 

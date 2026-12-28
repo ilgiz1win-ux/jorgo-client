@@ -5,7 +5,11 @@ import { supabase } from './supabase';
 // Мастерлердин иши (047): пайыз, төлөм реквизити (QR), которулган акча, жумушка келген убакыт, выезд
 export type MasterPay = { masterId: string; percent: number; bank: string; account: string; qrUrl: string };
 export type MasterPayout = { id: string; createdAt: string; masterId: string; amount: number; method: string; note: string; staff: string };
-export type MasterShift = { masterId: string; day: string; startedAt: string; endedAt?: string; branch: string };
+export type MasterShift = { id: string; masterId: string; day: string; startedAt: string; endedAt?: string; branch: string };
+// Бир күндүн сменалары, эртеңки биринчи (бир күндө бир нече жолу келип-кетсе болот)
+export const shiftsOfDay = (list: MasterShift[], day: string, masterId?: string) =>
+  list.filter((s) => s.day === day && (!masterId || s.masterId === masterId)).sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+export const shiftsText = (list: MasterShift[]) => list.map((s) => `${hhmm(s.startedAt)}–${s.endedAt ? hhmm(s.endedAt) : '…'}`).join(', ');
 
 export const DEFAULT_PERCENT = 50;
 const L_PAY = 'jorgo.local.masterPay';
@@ -102,12 +106,13 @@ export async function deletePayout(id: string): Promise<void> {
 
 // ---- Жумушка чыгуу ----
 export async function fetchShifts(sinceDay: string, masterId?: string): Promise<MasterShift[]> {
-  if (!supabase) return (await read<MasterShift[]>(L_SHIFTS, [])).filter((s) => s.day >= sinceDay && (!masterId || s.masterId === masterId));
-  let q = supabase.from('master_shifts').select('*').gte('day', sinceDay).order('day', { ascending: false }).limit(1000);
+  if (!supabase) return (await read<MasterShift[]>(L_SHIFTS, [])).map((s) => ({ ...s, id: s.id ?? s.startedAt })).filter((s) => s.day >= sinceDay && (!masterId || s.masterId === masterId));
+  let q = supabase.from('master_shifts').select('*').gte('day', sinceDay).order('started_at', { ascending: false }).limit(1000);
   if (masterId) q = q.eq('master_id', masterId);
   const { data, error } = await q;
   if (error) return [];
-  return (data as { master_id: string; day: string; started_at: string; ended_at: string | null; branch: string }[]).map((r) => ({
+  return (data as { id: string; master_id: string; day: string; started_at: string; ended_at: string | null; branch: string }[]).map((r) => ({
+    id: r.id,
     masterId: r.master_id,
     day: r.day,
     startedAt: r.started_at,
@@ -120,9 +125,10 @@ export async function shiftStart(masterId: string, branch: string): Promise<stri
   if (!supabase) {
     const l = await read<MasterShift[]>(L_SHIFTS, []);
     const day = bishkekDay();
-    const ex = l.find((s) => s.masterId === masterId && s.day === day);
+    const ex = l.find((s) => s.masterId === masterId && s.day === day && !s.endedAt);
     if (ex) return ex.startedAt;
-    const s = { masterId, day, startedAt: new Date().toISOString(), branch };
+    const now = new Date().toISOString();
+    const s = { id: now, masterId, day, startedAt: now, branch };
     l.unshift(s);
     await write(L_SHIFTS, l);
     return s.startedAt;
@@ -135,7 +141,7 @@ export async function shiftStart(masterId: string, branch: string): Promise<stri
 export async function shiftEnd(masterId: string): Promise<void> {
   if (!supabase) {
     const l = await read<MasterShift[]>(L_SHIFTS, []);
-    const s = l.find((x) => x.masterId === masterId && x.day === bishkekDay());
+    const s = l.find((x) => x.masterId === masterId && !x.endedAt);
     if (s && !s.endedAt) s.endedAt = new Date().toISOString();
     return write(L_SHIFTS, l);
   }
