@@ -9,6 +9,8 @@ import type { Master } from '../../data/content';
 import { newId } from '../../lib/catalogApi';
 import { pickAndUploadImage } from '../../lib/pickImage';
 import { createMasterAccount, fetchHires, fetchMasterLinks, genPassword, MasterHire, trialDaysLeft, unlinkMaster } from '../../lib/repairs';
+import { EMAIL_RE, fetchMasterLogins, MasterLogin, setMasterLogin } from '../../lib/masterLogins';
+import { fetchMasterPays, MasterPay, payOf, saveMasterPay } from '../../lib/masterWork';
 
 const empty = (): Master => ({
   id: '',
@@ -47,6 +49,8 @@ export default function AdminMasters() {
     if (m && opening) {
       setRatingText(String(m.rating));
       setOrdersText(String(m.orders));
+      setGmail(m.id ? (logins[m.id]?.email ?? '') : '');
+      setPctText(String(m.id ? payOf(pays, m.id).percent : 50));
     }
   };
   const [uploading, setUploading] = useState(false);
@@ -59,9 +63,17 @@ export default function AdminMasters() {
   const [linkBusy, setLinkBusy] = useState(false);
   const [linkMsg, setLinkMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [hires, setHires] = useState<Record<string, MasterHire>>({});
+  // Мастер Gmail менен кирет (046) жана өз пайызы менен иштейт (047)
+  const [logins, setLogins] = useState<Record<string, MasterLogin>>({});
+  const [pays, setPays] = useState<Record<string, MasterPay>>({});
+  const [gmail, setGmail] = useState('');
+  const [pctText, setPctText] = useState('50');
+  const [saveMsg, setSaveMsg] = useState<string | null>(null);
   const reloadLinks = () => {
     fetchMasterLinks().then(setLinks).catch(() => {});
     fetchHires().then(setHires).catch(() => {});
+    fetchMasterLogins().then(setLogins).catch(() => {});
+    fetchMasterPays().then(setPays).catch(() => {});
   };
   useEffect(reloadLinks, []);
   // Мастердин аккаунтун админ гана түзөт: телефон + сырсөз
@@ -133,7 +145,24 @@ export default function AdminMasters() {
       hoursTo: fixTime(draft.hoursTo),
       outcallNote: draft.outcall ? draft.outcallNote.trim() : '',
     };
-    if (await run(() => saveMaster(m))) setDraft(null);
+    const mail = gmail.trim().toLowerCase();
+    if (mail && !EMAIL_RE.test(mail)) return setError('Gmail дареги туура эмес');
+    if (mail && !m.branch) return setError('Gmail менен кирүү үчүн мастердин точкасын (филиалын) тандаңыз');
+    const ok = await run(async () => {
+      await saveMaster(m);
+      const pct = Math.min(100, Math.max(0, parseInt(pctText.replace(/\D/g, ''), 10) || 0));
+      if (pct !== payOf(pays, m.id).percent || !pays[m.id]) await saveMasterPay({ ...payOf(pays, m.id), percent: pct });
+      if (mail !== (logins[m.id]?.email ?? '')) {
+        const r = await setMasterLogin(m, mail);
+        setSaveMsg(
+          r === 'removed'
+            ? `${m.name}: Gmail алынды.`
+            : `${m.name} сакталды. Мастер админ панелге «Мастерсизби? Gmail коду менен кириңиз» баскычы менен ${mail} аркылуу кирет — почтасына код келет.`,
+        );
+      } else setSaveMsg(`${m.name} сакталды.`);
+    });
+    reloadLinks();
+    if (ok) setDraft(null);
   };
 
   const editor = draft && (
@@ -151,6 +180,16 @@ export default function AdminMasters() {
         </View>
       </Pressable>
       <Field label="Аты-жөнү *" value={draft.name} onChangeText={(t) => setDraft({ ...draft, name: t })} placeholder="Мисалы: Азамат" />
+      <View style={styles.gmailBox}>
+        <Field label="✉️ Мастердин Gmail'и (кирүү үчүн)" value={gmail} onChangeText={setGmail} autoCapitalize="none" keyboardType="email-address" placeholder="master@gmail.com" />
+        <Text style={{ color: colors.muted, fontSize: 12 }}>Мастерден Gmail гана керек: ал админ панелге ушул Gmail менен кирет, почтасына код келет. Сырсөз жок. Кирип, QR сканерлеп ремонт жазат, «Жумушка чыктым» басат.</Text>
+        {!!draft.id && logins[draft.id] && (
+          <Text style={{ color: logins[draft.id].state === 'active' ? colors.success : '#B45309', fontSize: 12, fontWeight: '700' }}>
+            {logins[draft.id].state === 'active' ? '✅ Мастер кирген, аккаунту иштеп турат' : '⏳ Мастер али кире элек'}
+          </Text>
+        )}
+        <Field label="Пайызы (кызматтан мастерге), %" value={pctText} onChangeText={(v) => setPctText(v.replace(/\D/g, '').slice(0, 3))} keyboardType="number-pad" placeholder="50" />
+      </View>
       <Field label="Адистиги" value={draft.specialty} onChangeText={(t) => setDraft({ ...draft, specialty: t })} placeholder="Мисалы: Мотор жана контроллер" />
       <Field label="Тажрыйбасы" value={draft.experience} onChangeText={(t) => setDraft({ ...draft, experience: t })} placeholder="Мисалы: 5 жыл" />
       <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -187,7 +226,7 @@ export default function AdminMasters() {
           <Field label="Выезд: убактысы жана баасы" value={draft.outcallNote} onChangeText={(t) => setDraft({ ...draft, outcallNote: t })} placeholder="Мисалы: 18:00–22:00, 500 сомдон" />
         )}
       </View>
-      {!!draft.id && (
+      {!!draft.id && links[draft.id] && (
         <View style={styles.linkBox}>
           <View style={styles.row}>
             <MaterialCommunityIcons name="account-key" size={20} color={colors.primary} />
@@ -244,6 +283,7 @@ export default function AdminMasters() {
           Мастерлер башкы бетте жана «Оңдоо» бөлүмүндө сүрөттөрү менен көрүнөт. Кардар оңдоого жазылганда мастерди тандай алат.
         </Text>
         {error && <Text style={{ color: colors.danger }}>{error}</Text>}
+        {saveMsg && !draft && <Text style={{ color: colors.success, fontWeight: '600' }}>{saveMsg}</Text>}
 
         {draft && !draft.id ? editor : !draft && <Button title="Мастер кошуу" icon="account-plus" onPress={() => setDraft(empty())} />}
         {masters.length === 0 && !draft && <Text style={styles.empty}>Азырынча мастер жок</Text>}
@@ -273,7 +313,9 @@ export default function AdminMasters() {
                     🧪 Сынак айы · {trialDaysLeft(hires[m.id].trialUntil) > 0 ? `${trialDaysLeft(hires[m.id].trialUntil)} күн калды` : 'бүттү — панелди ачсаңыз болот'}
                   </Text>
                 ) : (
-                  <Text style={{ fontSize: 12, fontWeight: '700', color: links[m.id] ? colors.success : colors.muted }}>{links[m.id] ? '🔑 Панелге кире алат' : '🔑 Аккаунт байлана элек'}</Text>
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: logins[m.id] || links[m.id] ? colors.success : colors.muted }}>
+                    {logins[m.id] ? `✉️ ${logins[m.id].email}${logins[m.id].state === 'invited' ? ' (али кире элек)' : ''}` : links[m.id] ? '🔑 Панелге кире алат' : '✉️ Gmail коюла элек'} · {payOf(pays, m.id).percent}%
+                  </Text>
                 )}
                 <Pressable onPress={() => router.push({ pathname: '/admin/master/[id]', params: { id: m.id } })} style={styles.accBtn} accessibilityRole="button">
                   <MaterialCommunityIcons name="chart-box-outline" size={16} color="#fff" />
@@ -303,6 +345,7 @@ export default function AdminMasters() {
 }
 
 const styles = StyleSheet.create({
+  gmailBox: { gap: 8, backgroundColor: '#F0FDF4', borderRadius: radius.md, padding: 12, borderWidth: 1.5, borderColor: colors.primary },
   h: { fontSize: 16, fontWeight: '800', color: colors.text },
   label: { fontSize: 13, fontWeight: '600', color: colors.muted },
   row: { flexDirection: 'row', alignItems: 'center' },

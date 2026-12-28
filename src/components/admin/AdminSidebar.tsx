@@ -58,6 +58,7 @@ export function AdminSidebar() {
           <>
             <Text style={styles.group}>{master ? `МАСТЕР · ${master.name.toUpperCase()}` : branch ? `ТОЧКА · ${branch.toUpperCase()}` : 'ТОЧКА'}</Text>
             {master && !!branch && <Text style={[styles.group, { paddingTop: 0 }]}>📍 {branch}</Text>}
+            {master && item('/admin/my-work', 'Менин ишим', 'account-hard-hat', '#B45309')}
             {item('/admin/scan', 'QR сканер · ремонт', 'qrcode-scan', '#0B3D1E')}
             {item('/admin/bike-repairs', master ? 'Менин ремонттарым' : 'Ремонт эсеби', 'wrench-cog', '#9A3412')}
             {item('/admin/notifications', 'Билдирмелер', 'bell-ring', '#D97706')}

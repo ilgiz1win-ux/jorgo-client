@@ -1,6 +1,6 @@
 import type { IconName } from '../../data/products';
 
-export type Tile = { href: '/admin/stats' | '/admin/rent-requests' | '/admin/rentals' | '/admin/rent-terms' | '/admin/notifications' | '/admin/admins' | '/admin/masters' | '/admin/broadcast' | '/admin/branches' | '/admin/orders' | '/admin/customers' | '/admin/repairs' | '/admin/applications' | '/admin/home' | '/admin/promos' | '/admin/services' | '/admin/reviews' | '/admin/gallery' | '/admin/chats' | '/admin/assistant' | '/admin/wallets' | '/admin/finance' | '/admin/listings' | '/admin/partners' | '/admin/ijara' | '/admin/rent-register' | '/admin/scan' | '/admin/bike-repairs'; title: string; text: string; icon: IconName; color: string };
+export type Tile = { href: '/admin/stats' | '/admin/rent-requests' | '/admin/rentals' | '/admin/rent-terms' | '/admin/notifications' | '/admin/admins' | '/admin/masters' | '/admin/broadcast' | '/admin/branches' | '/admin/orders' | '/admin/customers' | '/admin/repairs' | '/admin/applications' | '/admin/home' | '/admin/promos' | '/admin/services' | '/admin/reviews' | '/admin/gallery' | '/admin/chats' | '/admin/assistant' | '/admin/wallets' | '/admin/finance' | '/admin/listings' | '/admin/partners' | '/admin/ijara' | '/admin/rent-register' | '/admin/scan' | '/admin/bike-repairs' | '/admin/master-work' | '/admin/my-work'; title: string; text: string; icon: IconName; color: string };
 
 // Ижара панели — дүкөндөн өзүнчө
 export const RENT_SECTIONS: Tile[] = [
@@ -30,8 +30,9 @@ const RENT_ONLY = ['/admin/ijara', '/admin/rent-register', '/admin/scan', '/admi
 const SHARED = ['/admin/listings', '/admin/customers', '/admin/customer/', '/admin/wallets', '/admin/chats', '/admin/chat/', '/admin/notifications'];
 type Role = 'all' | 'rent' | 'shop' | 'branch';
 // Точканын телефону: QR сканер жана ремонт гана
-const BRANCH_PATHS = ['/admin/scan', '/admin/bike-repairs', '/admin/notifications'];
-export const homeOf = (role: Role) => (role === 'rent' ? '/admin/ijara' : role === 'branch' ? '/admin/scan' : '/admin');
+const BRANCH_PATHS = ['/admin/scan', '/admin/bike-repairs', '/admin/notifications', '/admin/my-work'];
+// Мастердин өз аккаунту (точка ролу + мастер) — «Менин ишим» барагына
+export const homeOf = (role: Role, isMaster = false) => (role === 'rent' ? '/admin/ijara' : role === 'branch' ? (isMaster ? '/admin/my-work' : '/admin/scan') : '/admin');
 export const forRole = (role: Role, tiles: Tile[]) => tiles.filter((t) => canOpen(role, t.href));
 export function canOpen(role: Role, path: string): boolean {
   if (role === 'all') return true;
@@ -59,7 +60,8 @@ export const SECTIONS: Tile[] = [
   { href: '/admin/services', title: 'Оңдоо', text: 'Кызматтар жана баалар', icon: 'wrench', color: '#EA580C' },
   { href: '/admin/repairs', title: 'Оңдоо жана выезд заказдары', text: 'Кайсы мастерге түштү, абалы', icon: 'wrench-clock', color: '#9A3412' },
   { href: '/admin/applications', title: 'Мастер болом дегендер', text: 'Жумушка өтүнмөлөр', icon: 'account-plus', color: '#4D7C0F' },
-  { href: '/admin/masters', title: 'Мастерлер', text: 'Сүрөттөрү, адистиги, филиалы', icon: 'account-hard-hat', color: '#B45309' },
+  { href: '/admin/masters', title: 'Мастерлер', text: 'Каттоо (Gmail), сүрөтү, адистиги, филиалы, пайызы', icon: 'account-hard-hat', color: '#B45309' },
+  { href: '/admin/master-work', title: 'Мастерлердин иши', text: 'Жумушка келген убакыт, кызматтар, пайыз, которулган акча', icon: 'account-cash', color: '#7C2D12' },
   { href: '/admin/reviews', title: 'Пикирлер', text: 'Кардарлар жазган пикирлерди ырастоо', icon: 'star', color: '#CA8A04' },
   { href: '/admin/gallery', title: 'Галерея', text: 'Чейин / кийин сүрөттөр', icon: 'image-multiple', color: '#0284C7' },
 ];

@@ -9,7 +9,7 @@ import { adminColors, colors } from '../../config/theme';
 import { AdminAuthProvider, useAdminAuth } from '../../context/AdminAuthContext';
 
 function Gate() {
-  const { ready, authed, role } = useAdminAuth();
+  const { ready, authed, role, master } = useAdminAuth();
   const wide = useWide();
   const path = usePathname();
   if (!ready) {
@@ -22,8 +22,8 @@ function Gate() {
   if (!authed) return <AdminLogin />;
   // Ижара админи — ижара панелине, дүкөн админи — дүкөн панелине гана
   const isHome = path === '/admin' || path === '/admin/' || path === '/';
-  if ((role === 'rent' || role === 'branch') && isHome) return <Redirect href={homeOf(role)} />;
-  if (!isHome && !canOpen(role, path)) return <Redirect href={homeOf(role)} />;
+  if ((role === 'rent' || role === 'branch') && isHome) return <Redirect href={homeOf(role, !!master)} />;
+  if (!isHome && !canOpen(role, path)) return <Redirect href={homeOf(role, !!master)} />;
   const stack = (
     <Stack
       screenOptions={{
@@ -38,7 +38,9 @@ function Gate() {
       <Stack.Screen name="ijara" options={{ title: 'Ижара панели' }} />
       <Stack.Screen name="rent-register" options={{ title: 'Ижарага каттоо' }} />
       <Stack.Screen name="scan" options={{ title: 'QR сканер' }} />
-      <Stack.Screen name="bike-repairs" options={{ title: 'Ремонт эсеби' }} />
+      <Stack.Screen name="bike-repairs" options={{ title: master ? 'Менин ремонттарым' : 'Ремонт эсеби' }} />
+      <Stack.Screen name="my-work" options={{ title: master ? `👨‍🔧 ${master.name}` : 'Менин ишим' }} />
+      <Stack.Screen name="master-work" options={{ title: 'Мастерлердин иши' }} />
       <Stack.Screen name="product/[id]" options={{ title: 'Товар' }} />
       <Stack.Screen name="promos" options={{ title: 'Акциялар' }} />
       <Stack.Screen name="services" options={{ title: 'Оңдоо кызматтары' }} />

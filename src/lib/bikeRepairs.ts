@@ -38,6 +38,8 @@ export type BikeRepair = {
   staff: string;
   listingId?: string;
   deducted: number;
+  // Мастердин өз аккаунтунан жазылган болсо (046)
+  masterId?: string;
 };
 
 export type RepairInput = {
@@ -48,6 +50,7 @@ export type RepairInput = {
   bikeName: string;
   branch: string;
   master: string;
+  masterId?: string;
   parts: RepairLine[];
   services: RepairLine[];
   payer: RepairPayer;
@@ -87,6 +90,7 @@ type Row = {
   staff: string;
   listing_id: string | null;
   deducted: number | null;
+  master_id?: string | null;
 };
 const fromRow = (r: Row): BikeRepair => ({
   id: r.id,
@@ -109,6 +113,7 @@ const fromRow = (r: Row): BikeRepair => ({
   staff: r.staff ?? '',
   listingId: r.listing_id ?? undefined,
   deducted: r.deducted ?? 0,
+  masterId: r.master_id ?? undefined,
 });
 
 const LOCAL = 'jorgo.local.bikeRepairs';
@@ -149,6 +154,7 @@ export async function addBikeRepair(d: RepairInput): Promise<RepairResult> {
       bikeName: d.bikeName,
       branch: d.branch,
       master: d.master.trim(),
+      masterId: d.masterId,
       parts,
       services,
       total,

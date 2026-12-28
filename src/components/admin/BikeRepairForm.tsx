@@ -57,7 +57,7 @@ export function BikeRepairForm({ bike, rent, balance, onDone, onCancel }: { bike
     setBusy(true);
     setErr(null);
     try {
-      const r = await addBikeRepair({ bikeId: bike.id, listingId: bike.listingId, ownerId: bike.ownerId, bikeName: bike.name, branch, master, parts, services, payer, paidNow: payer === 'renter' ? paidNum : 0, paidMethod: method, note });
+      const r = await addBikeRepair({ bikeId: bike.id, listingId: bike.listingId, ownerId: bike.ownerId, bikeName: bike.name, branch, master, masterId: me?.id ?? masters.find((x) => x.name === master.trim())?.id, parts, services, payer, paidNow: payer === 'renter' ? paidNum : 0, paidMethod: method, note });
       onDone(r);
     } catch (e) {
       const m = e instanceof Error ? e.message : String(e);
