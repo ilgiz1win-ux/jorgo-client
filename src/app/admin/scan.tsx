@@ -4,14 +4,14 @@ import { useEffect, useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { parseQr } from '../../components/admin/BikeQR';
 import { QRScanner } from '../../components/admin/QRScanner';
-import { RentReturnForm } from '../../components/admin/RentReturnForm';
+import { RentReturnForm, ReturnReportView } from '../../components/admin/RentReturnForm';
 import { Button, Card, Field } from '../../components/ui';
 import { colors, radius } from '../../config/theme';
 import { useContent } from '../../context/ContentContext';
 import { RENT_MIN_DAYS, RentalBike } from '../../data/rentals';
 import { EMPTY_EQUIPMENT, Equipment, fetchEquipment } from '../../lib/contentApi';
 import { formatPrice } from '../../lib/format';
-import { fetchRentRequests, RentRequest } from '../../lib/rentRequests';
+import { fetchRentRequests, RentRequest, ReturnResult } from '../../lib/rentRequests';
 import { balanceOf, fmtSom } from '../../lib/wallet';
 
 const norm = (s?: string) => (s ?? '').trim().toUpperCase();
@@ -31,7 +31,7 @@ export default function AdminScan() {
   const [history, setHistory] = useState<RentRequest[]>([]);
   const [balance, setBalance] = useState<number | null>(null);
   const [returning, setReturning] = useState(false);
-  const [done, setDone] = useState<null | { name: string; charged: number; balance: number | null; days: number }>(null);
+  const [done, setDone] = useState<null | { name: string; days: number; res: ReturnResult }>(null);
   const [msg, setMsg] = useState<string | null>(null);
   // Батарея скандалса
   const [bat, setBat] = useState<null | { no: string; on: { bike: RentalBike; slot: number }[]; rent: RentRequest | null; history: RentRequest[] }>(null);
@@ -158,12 +158,16 @@ export default function AdminScan() {
           {done && (
             <Card style={{ gap: 6, backgroundColor: colors.primarySoft }}>
               <Text style={[styles.h, { color: colors.primary }]}>✅ Кабыл алынды: {done.name}</Text>
-              <Text style={styles.small}>Айдады: {done.days} күн · Балансынан алынды: {fmtSom(done.charged)}</Text>
-              {done.balance != null && (
-                <Text style={{ fontWeight: '900', fontSize: 16, color: done.balance < 0 ? colors.danger : colors.success }}>
-                  {done.balance < 0 ? `Карызы: ${fmtSom(-done.balance)}` : `Балансында калды: ${fmtSom(done.balance)}`}
+              <Text style={styles.small}>
+                Айдады: {done.days} күн · Балансынан алынды: {fmtSom(done.res.charged)}
+                {done.res.debt > 0 ? ` · Карыз болгон: ${fmtSom(done.res.debt)} · Алынды: ${fmtSom(done.res.paid)}` : ''}
+              </Text>
+              {done.res.balance != null && (
+                <Text style={{ fontWeight: '900', fontSize: 16, color: done.res.balance < 0 ? colors.danger : colors.success }}>
+                  {done.res.balance < 0 ? `Карызы калды: ${fmtSom(-done.res.balance)}` : `Балансында калды: ${fmtSom(done.res.balance)}`}
                 </Text>
               )}
+              <Text style={styles.small}>Фото отчет жана баары төмөнкү «Ижара тарыхында» сакталды.</Text>
             </Card>
           )}
 
@@ -193,6 +197,7 @@ export default function AdminScan() {
                 {unpaid > 0 && daily ? row('Алына элек', `${fmtSom(unpaid * daily)} (${unpaid} күн)`, true) : null}
                 {restMin > 0 && daily ? row(`Минимум ${RENT_MIN_DAYS} күнгө чейин`, `${fmtSom(restMin * daily)} (${restMin} күн)`, true) : null}
                 {row('Балансы', balance == null ? (rent.userId ? '…' : 'аккаунтсуз') : fmtSom(balance))}
+                {balance != null && daily ? row('Тапшырганда карыз (зыянсыз)', fmtSom(Math.max(0, -(balance - (unpaid + restMin) * daily))), true) : null}
                 {row('Төлөнгөн күнгө чейин', day(rent.paidUntil))}
                 {row('Депозит (колго)', rent.deposit ? fmtSom(rent.deposit) : null)}
                 {!returning ? (
@@ -202,9 +207,8 @@ export default function AdminScan() {
                     r={rent}
                     balance={balance}
                     onCancel={() => setReturning(false)}
-                    onDone={async (amount) => {
-                      const nb = rent.userId ? await balanceOf(rent.userId).catch(() => null) : null;
-                      const info = { name: rent.name, charged: amount, balance: nb, days };
+                    onDone={async (res) => {
+                      const info = { name: rent.name, days, res };
                       // Велосипед бошоду (серверде триггер да ушундай кылат) — тизмени жаңыртабыз
                       const freed = { ...bike, available: true };
                       await saveRental(freed).catch(() => {});
@@ -264,6 +268,7 @@ export default function AdminScan() {
                     </Text>
                   )}
                   {!!r.returnNote && <Text style={styles.small}>📝 {r.returnNote}</Text>}
+                  <ReturnReportView r={r} />
                   <View style={{ flexDirection: 'row', gap: 14 }}>
                     {!!r.contractNo && (
                       <Text style={styles.link} onPress={() => router.push({ pathname: '/admin/contract/[id]', params: { id: r.id } })}>
@@ -338,6 +343,7 @@ export default function AdminScan() {
                 </Text>
                 {r.batterySwapped && <Text style={[styles.small, { color: '#92400E', fontWeight: '700' }]}>🔄 Кайтарганда батарея алмашкан</Text>}
                 {!!r.returnNote && <Text style={styles.small}>📝 {r.returnNote}</Text>}
+                <ReturnReportView r={r} />
               </View>
             ))}
           </Card>

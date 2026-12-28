@@ -236,3 +236,71 @@ begin
 end $$;
 revoke all on function public.request_rent_registration() from public, anon;
 grant execute on function public.request_rent_registration() to authenticated;
+
+-- ─────────────────────────────────────────────────────────────
+-- Велосипедди кабыл алуу: фото отчет (милдеттүү), карыз алындыбы/кайда которулду, ким кабыл алды — баары тарыхта
+alter table public.rental_requests add column if not exists return_photos text[] not null default '{}';
+alter table public.rental_requests add column if not exists return_by uuid;
+alter table public.rental_requests add column if not exists return_staff text not null default '';
+alter table public.rental_requests add column if not exists debt_before integer not null default 0;
+alter table public.rental_requests add column if not exists debt_paid integer not null default 0;
+alter table public.rental_requests add column if not exists debt_method text not null default '';
+alter table public.rental_requests add column if not exists debt_receipt text;
+alter table public.rental_requests add column if not exists balance_after integer;
+
+create or replace function public.admin_rent_return_full(p_id uuid, p_electronics integer, p_mechanics integer, p_lost integer,
+  p_battery boolean, p_note text, p_report jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  r public.rental_requests;
+  photos text[];
+  charged integer;
+  bal integer;
+  debt integer := 0;
+  paid integer := 0;
+  method text := coalesce(p_report->>'debt_method', '');
+  receipt text := nullif(p_report->>'debt_receipt', '');
+  staff text;
+  after integer;
+begin
+  if not public.is_rent_admin() then raise exception 'rent admin only'; end if;
+  select * into r from public.rental_requests where id = p_id;
+  if r.id is null or r.status <> 'active' then raise exception 'not_active'; end if;
+  select coalesce(array_agg(x), '{}') into photos
+    from jsonb_array_elements_text(coalesce(p_report->'photos', '[]'::jsonb)) x where x <> '';
+  if coalesce(array_length(photos, 1), 0) < 2 then raise exception 'photos_required'; end if;
+
+  charged := public.admin_rent_return(p_id, p_electronics, p_mechanics, p_lost, p_battery, p_note);
+
+  if r.user_id is not null then
+    bal := public.wallet_balance_of(r.user_id);
+    debt := greatest(-bal, 0);
+    if debt > 0 then
+      if method not in ('cash', 'mbank', 'odengi', 'bank', 'deposit', 'unpaid') then raise exception 'debt_answer_required'; end if;
+      if method <> 'unpaid' then
+        paid := greatest(coalesce((p_report->>'debt_paid')::integer, 0), 0);
+        if paid <= 0 then raise exception 'debt_amount_required'; end if;
+        if method in ('mbank', 'odengi', 'bank') and receipt is null then raise exception 'receipt_required'; end if;
+        insert into public.wallet_tx (user_id, amount, kind, rental_id, note)
+        values (r.user_id, paid, 'topup', r.id, left('Карыз төлөндү · ' || r.bike_name || ' · ' ||
+          case method when 'cash' then 'накталай' when 'mbank' then 'MBank' when 'odengi' then 'O!Деньги'
+            when 'bank' then 'банк' else 'депозиттен кармалды' end, 200));
+      end if;
+    end if;
+    after := public.wallet_balance_of(r.user_id);
+  end if;
+
+  select coalesce(nullif(trim(p_report->>'staff'), ''), (select email from auth.users where id = auth.uid()), '') into staff;
+  update public.rental_requests set
+    return_photos = photos, return_by = auth.uid(), return_staff = left(staff, 80),
+    debt_before = debt, debt_paid = paid, debt_method = case when debt > 0 then method else '' end,
+    debt_receipt = case when debt > 0 then receipt end, balance_after = after
+  where id = p_id;
+  return jsonb_build_object('charged', charged, 'debt', debt, 'paid', paid, 'balance', after);
+end $$;
+revoke all on function public.admin_rent_return_full(uuid, integer, integer, integer, boolean, text, jsonb) from public, anon;
+grant execute on function public.admin_rent_return_full(uuid, integer, integer, integer, boolean, text, jsonb) to authenticated;

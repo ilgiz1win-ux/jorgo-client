@@ -14,7 +14,7 @@ import { priceFor } from '../../data/rentals';
 import { useContent } from '../../context/ContentContext';
 import { ContractDetails, fetchRentRequests, mapLink, RentRequest, RentStatus, setRentStatus, startRent } from '../../lib/rentRequests';
 import { router } from 'expo-router';
-import { RentReturnForm as ReturnForm } from '../../components/admin/RentReturnForm';
+import { RentReturnForm as ReturnForm, ReturnReportView } from '../../components/admin/RentReturnForm';
 import { balanceOf, fmtSom } from '../../lib/wallet';
 import { RENT_MIN_DAYS } from '../../data/rentals';
 
@@ -361,6 +361,7 @@ export default function AdminRentRequests() {
                   {r.returnNote ? ` · ${r.returnNote}` : ''}
                 </Text>
               )}
+              <ReturnReportView r={r} />
             </>
           ) : (
             <Row icon="calendar-range" label="Мөөнөт" value={`${r.count} ${UNIT[r.period]}${r.total ? ` · ${formatPrice(r.total)}` : ''}`} />
@@ -396,6 +397,7 @@ export default function AdminRentRequests() {
           {r.billing && returning === r.id && (
             <ReturnForm
               r={r}
+              balance={r.userId ? balances[r.userId] : null}
               onCancel={() => setReturning(null)}
               onDone={() => {
                 setReturning(null);

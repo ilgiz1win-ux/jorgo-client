@@ -258,13 +258,18 @@ export async function saveProfile(p: Profile): Promise<Profile> {
 
 // Документтин сүрөтүн тартат же галереядан алат да, жабык бакетке жүктөйт. Жолун кайтарат.
 export async function pickAndUploadDoc(userId: string, kind: DocKind, source: 'camera' | 'library'): Promise<string | null> {
+  return pickAndUploadPrivate(`${userId}/${kind}`, source, kind === 'selfie' ? [3, 4] : [4, 3], kind === 'selfie');
+}
+
+// Жабык бакетке сүрөт (мисалы, кабыл алуунун фото отчету: returns/<ижара id>/back)
+export async function pickAndUploadPrivate(prefix: string, source: 'camera' | 'library', aspect: [number, number] | null = [4, 3], front = false): Promise<string | null> {
   const opts: ImagePicker.ImagePickerOptions = {
     mediaTypes: ['images'],
-    allowsEditing: true,
-    aspect: kind === 'selfie' ? [3, 4] : [4, 3],
+    allowsEditing: !!aspect,
+    ...(aspect ? { aspect } : {}),
     quality: 0.6,
     base64: true,
-    cameraType: kind === 'selfie' ? ImagePicker.CameraType.front : ImagePicker.CameraType.back,
+    cameraType: front ? ImagePicker.CameraType.front : ImagePicker.CameraType.back,
   };
   if (source === 'camera') {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
@@ -282,7 +287,7 @@ export async function pickAndUploadDoc(userId: string, kind: DocKind, source: 'c
   if (!base64) throw new Error('read');
   if (!supabase) return `data:${mime};base64,${base64}`;
   const ext = mime.includes('png') ? 'png' : 'jpg';
-  const path = `${userId}/${kind}-${Date.now()}.${ext}`;
+  const path = `${prefix}-${Date.now()}.${ext}`;
   const { error } = await supabase.storage.from(DOCS_BUCKET).upload(path, base64ToBytes(base64), { contentType: mime });
   if (error) throw error;
   return path;
