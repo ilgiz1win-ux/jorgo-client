@@ -1,5 +1,5 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Image, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { LoginForm } from '../account/LoginForm';
@@ -15,6 +15,9 @@ import { PhotoStrip } from '../repair/PhotoStrip';
 import { VisitPicker } from '../repair/VisitPicker';
 import { Chip } from '../ui';
 import { ChatButton } from '../chat/ChatButton';
+import { MasterWork } from './MasterWork';
+import { supabase } from '../../lib/supabase';
+import { AdminMaster, fetchAdminMaster, localMasterByEmail } from '../../lib/masterLogins';
 
 const LOGO = require('../../../assets/brand/logo.png');
 
@@ -236,11 +239,14 @@ function Panel() {
   const [list, setList] = useState<Repair[]>([]);
   const [own, setOwn] = useState<Repair[]>([]);
   const [loading, setLoading] = useState(false);
+  // Админ Gmail'ин жазган мастер: жумушка чыгуу, выезд, пайыз, акча
+  const [gm, setGm] = useState<AdminMaster | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
-    const id = await myMasterId(profile?.id);
+    const id = await myMasterId(profile?.id, profile?.email);
     setMasterId(id);
+    setGm(id ? (supabase ? await fetchAdminMaster() : profile?.email ? await localMasterByEmail(profile.email) : null) : null);
     if (id) {
       const [l, o] = await Promise.all([fetchRepairs().catch(() => []), fetchMasterRepairs(id).catch(() => [])]);
       setList(l);
@@ -304,6 +310,18 @@ function Panel() {
         <Text style={styles.muted}>⭐ {rating.toFixed(1)} · {t('mp.stat.today')}: {today} · {t('mp.stat.month')}: {month}</Text>
         <Text style={[styles.muted, { color: colors.success, fontWeight: '800' }]}>💰 {t('mp.stat.today')}: {formatPrice(earnedToday)} · {t('mp.stat.month')}: {formatPrice(earnedMonth)}</Text>
       </View>
+      {gm && (
+        <MasterWork
+          me={gm}
+          embedded
+          actions={
+            <Pressable onPress={() => router.push('/account')} style={[styles.action, { borderColor: colors.primary, flexDirection: 'row', gap: 6, justifyContent: 'center' }]} accessibilityRole="button">
+              <MaterialCommunityIcons name="account-circle" size={18} color={colors.primary} />
+              <Text style={{ color: colors.primary, fontWeight: '800' }}>Аккаунт · чыгуу</Text>
+            </Pressable>
+          }
+        />
+      )}
       <ChatButton compact />
 
       {free.length > 0 && <SectionTitle>{`${t('mp.free')} (${free.length})`}</SectionTitle>}
