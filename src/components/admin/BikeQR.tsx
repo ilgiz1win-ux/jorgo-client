@@ -7,7 +7,7 @@ import { BIKE_IMAGE } from '../BikeRide';
 import { Button } from '../ui';
 
 // Ар бир ижара велосипединин QR коду (велосипедге жабыштырылат): «Jorgoarenda» брендинде,
-// ортосунда велосипед белгиси. Окуу — админ панелдеги «QR сканер» аркылуу гана.
+// ортосунда велосипед белгиси. Батареяларга — өзүнчө кичине наклейка. Окуу — админ панелдеги «QR сканер» аркылуу гана.
 
 const DARK = '#0B3D1E'; // QR чекиттери — кочкул жашыл (камера жакшы окуйт)
 const GREEN = '#15803D';
@@ -17,10 +17,21 @@ const LIME = '#8BC34A';
 // Маалыматты админ панелдеги сканер гана көрсөтөт (базадан, админге гана).
 const QR_PREFIX = 'JORGOARENDA:BIKE:';
 export const bikeQrText = (b: RentalBike, _e?: Equipment): string => QR_PREFIX + b.id;
-export const parseBikeQr = (s: string): string | null => {
+// Батареянын QR'и: батареянын номери гана (мисалы B-007)
+const BAT_PREFIX = 'JORGOARENDA:BAT:';
+export const batteryQrText = (no: string): string => BAT_PREFIX + no.trim().toUpperCase();
+
+export type QrTarget = { kind: 'bike' | 'battery'; id: string };
+export const parseQr = (s: string): QrTarget | null => {
   const t = s.trim();
-  if (t.toUpperCase().startsWith(QR_PREFIX)) return t.slice(QR_PREFIX.length).trim() || null;
+  const u = t.toUpperCase();
+  if (u.startsWith(QR_PREFIX)) return t.slice(QR_PREFIX.length).trim() ? { kind: 'bike', id: t.slice(QR_PREFIX.length).trim() } : null;
+  if (u.startsWith(BAT_PREFIX)) return u.slice(BAT_PREFIX.length).trim() ? { kind: 'battery', id: u.slice(BAT_PREFIX.length).trim() } : null;
   return null;
+};
+export const parseBikeQr = (s: string): string | null => {
+  const r = parseQr(s);
+  return r?.kind === 'bike' ? r.id : null;
 };
 
 // H деңгээли: 30% бузулса да окулат — ортосуна белги коюуга болот
@@ -94,61 +105,86 @@ export function QRView({ text, size = 240 }: { text: string; size?: number }) {
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]!);
 
-// Вебде: велосипедге жабыштыруучу наклейканы басып чыгаруу
-function printSticker(b: RentalBike, text: string) {
+type Sticker = { text: string; title: string; sub: string; tag: string; small?: boolean };
+
+// Вебде: наклейкаларды басып чыгаруу (велосипед — чоң, батарея — кичине; бир баракка бир нечеси)
+function printStickers(list: Sticker[]) {
   const w = window.open('', '_blank');
   if (!w) return;
-  const svg = svgFor(text, bikeUri());
-  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Jorgoarenda · ${esc(b.name)}</title>
+  const logo = bikeUri();
+  const one = (k: Sticker) =>
+    `<div class="s${k.small ? ' sm' : ''}"><div class="top"><div class="brand">Jorgo<span>arenda</span></div><div class="tag">${esc(k.tag)}</div></div><div class="qr">${svgFor(k.text, logo)}</div><div class="name">${esc(k.title)}</div><div class="id">${esc(k.sub)}</div><div class="bot">Jorgo Eco Service · ижара</div></div>`;
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Jorgoarenda · QR</title>
 <style>
 @page{margin:10mm}
-body{margin:0;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;display:flex;justify-content:center;padding:20px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.s{width:340px;border-radius:28px;overflow:hidden;background:#fff;border:3px solid ${GREEN};box-shadow:0 6px 24px rgba(0,0,0,.12)}
+body{margin:0;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;display:flex;flex-wrap:wrap;gap:18px;justify-content:center;align-items:flex-start;padding:20px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.s{width:340px;border-radius:28px;overflow:hidden;background:#fff;border:3px solid ${GREEN};break-inside:avoid}
 .top{background:linear-gradient(135deg,${DARK},${GREEN});color:#fff;text-align:center;padding:16px 12px 14px}
 .brand{font-size:38px;font-weight:900;letter-spacing:.5px;line-height:1}
 .brand span{color:${LIME}}
 .tag{font-size:13px;opacity:.9;margin-top:6px;letter-spacing:2px;text-transform:uppercase}
 .qr{padding:16px 22px 6px}.qr svg{width:100%;height:auto;display:block}
 .name{font-size:20px;font-weight:800;text-align:center;color:#111;padding:4px 14px 0}
-.id{font-size:13px;text-align:center;color:#555;padding:2px 0 12px}
+.id{font-size:13px;text-align:center;color:#555;padding:2px 8px 12px}
 .bot{background:${LIME};color:${DARK};text-align:center;font-weight:800;font-size:14px;padding:9px}
-</style></head><body><div class="s">
-<div class="top"><div class="brand">Jorgo<span>arenda</span></div><div class="tag">Электровелосипед ижарасы</div></div>
-<div class="qr">${svg}</div>
-<div class="name">${esc(b.name)}</div><div class="id">ID: ${esc(b.id)}</div>
-<div class="bot">Jorgo Eco Service · ижара</div>
-</div><script>window.onload=function(){setTimeout(function(){print()},400)}</script></body></html>`);
+.sm{width:210px;border-radius:20px;border-width:2px}.sm .top{padding:10px 8px 8px}.sm .brand{font-size:24px}.sm .tag{font-size:10px;margin-top:3px}
+.sm .qr{padding:10px 14px 4px}.sm .name{font-size:22px}.sm .id{font-size:11px;padding-bottom:8px}.sm .bot{font-size:10px;padding:6px}
+</style></head><body>${list.map(one).join('')}<script>window.onload=function(){setTimeout(function(){print()},400)}</script></body></html>`);
   w.document.close();
 }
 
+function StickerView({ k }: { k: Sticker }) {
+  const sm = !!k.small;
+  return (
+    <View style={[styles.sticker, sm && styles.stickerSm]}>
+      <View style={[styles.top, sm && { paddingVertical: 8 }]}>
+        <Text style={[styles.brand, sm && { fontSize: 22 }]}>
+          Jorgo<Text style={{ color: LIME }}>arenda</Text>
+        </Text>
+        <Text style={[styles.tag, sm && { fontSize: 9 }]}>{k.tag.toUpperCase()}</Text>
+      </View>
+      <View style={{ padding: sm ? 10 : 16, paddingBottom: 6, alignItems: 'center' }}>
+        <QRView text={k.text} size={sm ? 150 : 240} />
+      </View>
+      <Text style={[styles.name, sm && { fontSize: 20 }]}>{k.title}</Text>
+      <Text style={styles.id}>{k.sub}</Text>
+      <View style={[styles.bot, sm && { paddingVertical: 5 }]}>
+        <Text style={[styles.botText, sm && { fontSize: 10 }]}>Jorgo Eco Service · ижара</Text>
+      </View>
+    </View>
+  );
+}
+
+export const batteryNumbers = (e?: Equipment) => [e?.battery1No, e?.battery2No].map((x) => (x ?? '').trim()).filter(Boolean);
+
 export function BikeQRCard({ bike, equipment }: { bike: RentalBike; equipment?: Equipment }) {
-  const text = bikeQrText(bike, equipment);
+  const bikeSticker: Sticker = { text: bikeQrText(bike, equipment), title: bike.name, sub: `ID: ${bike.id}`, tag: 'Электровелосипед ижарасы' };
+  const bats: Sticker[] = batteryNumbers(equipment).map((no) => ({ text: batteryQrText(no), title: no.toUpperCase(), sub: 'Электровелосипед батареясы', tag: 'Батарея', small: true }));
+  const web = Platform.OS === 'web';
   return (
     <View style={{ alignItems: 'center', gap: 12 }}>
-      <View style={styles.sticker}>
-        <View style={styles.top}>
-          <Text style={styles.brand}>
-            Jorgo<Text style={{ color: LIME }}>arenda</Text>
-          </Text>
-          <Text style={styles.tag}>ЭЛЕКТРОВЕЛОСИПЕД ИЖАРАСЫ</Text>
-        </View>
-        <View style={{ padding: 16, paddingBottom: 6, alignItems: 'center' }}>
-          <QRView text={text} />
-        </View>
-        <Text style={styles.name}>{bike.name}</Text>
-        <Text style={styles.id}>ID: {bike.id}</Text>
-        <View style={styles.bot}>
-          <Text style={styles.botText}>Jorgo Eco Service · ижара</Text>
-        </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, justifyContent: 'center', alignItems: 'flex-start' }}>
+        <StickerView k={bikeSticker} />
+        {bats.map((b) => (
+          <StickerView key={b.text} k={b} />
+        ))}
       </View>
-      <Text style={styles.hint}>Бул QR'ди админ панелдеги «QR сканер» гана окуйт: баасы, күрөө, GPS, батареялар, ким ижарада. Кадимки камера окуса эч маалымат чыкпайт.</Text>
-      {Platform.OS === 'web' && <Button title="Басып чыгаруу (наклейка)" icon="printer" onPress={() => printSticker(bike, text)} />}
+      {bats.length === 0 && <Text style={styles.hint}>Батареялардын QR'и чыгышы үчүн велосипедди өзгөртүп (✎), батареялардын номерин жазыңыз.</Text>}
+      <Text style={styles.hint}>Бул QR'лерди админ панелдеги «QR сканер» гана окуйт. Кадимки камера окуса эч маалымат чыкпайт.</Text>
+      {web && (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
+          <Button title="Велосипеддики" icon="printer" variant="outline" onPress={() => printStickers([bikeSticker])} />
+          {bats.length > 0 && <Button title="Батареяларды" icon="printer" variant="outline" onPress={() => printStickers(bats)} />}
+          {bats.length > 0 && <Button title="Баарын басып чыгаруу" icon="printer" onPress={() => printStickers([bikeSticker, ...bats])} />}
+        </View>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   sticker: { width: 300, borderRadius: 26, overflow: 'hidden', backgroundColor: '#fff', borderWidth: 3, borderColor: GREEN },
+  stickerSm: { width: 190, borderRadius: 18, borderWidth: 2 },
   top: { backgroundColor: DARK, alignItems: 'center', paddingVertical: 14, gap: 4 },
   brand: { fontSize: 34, fontWeight: '900', color: '#fff', letterSpacing: 0.5 },
   tag: { fontSize: 11, color: 'rgba(255,255,255,0.9)', letterSpacing: 2 },

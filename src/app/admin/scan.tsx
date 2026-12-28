@@ -2,7 +2,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { parseBikeQr } from '../../components/admin/BikeQR';
+import { parseQr } from '../../components/admin/BikeQR';
 import { QRScanner } from '../../components/admin/QRScanner';
 import { Button, Card, Field } from '../../components/ui';
 import { colors, radius } from '../../config/theme';
@@ -12,6 +12,7 @@ import { EMPTY_EQUIPMENT, Equipment, fetchEquipment } from '../../lib/contentApi
 import { formatPrice } from '../../lib/format';
 import { fetchRentRequests, RentRequest } from '../../lib/rentRequests';
 
+const norm = (s?: string) => (s ?? '').trim().toUpperCase();
 const day = (iso?: string) => (iso ? new Date(iso).toLocaleDateString('ru-RU') : undefined);
 const STATUS = { new: 'Өтүнмө', active: 'Ижарада', returned: 'Кайтарылды', rejected: 'Четке кагылды' } as const;
 
@@ -25,6 +26,8 @@ export default function AdminScan() {
   const [rent, setRent] = useState<RentRequest | null>(null);
   const [history, setHistory] = useState<RentRequest[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
+  // Батарея скандалса
+  const [bat, setBat] = useState<null | { no: string; on: { bike: RentalBike; slot: number }[]; rent: RentRequest | null; history: RentRequest[] }>(null);
   const last = useRef('');
 
   const open = async (id: string) => {
@@ -34,6 +37,7 @@ export default function AdminScan() {
       return;
     }
     setMsg(null);
+    setBat(null);
     setBike(b);
     setScanning(false);
     const [all, reqs] = await Promise.all([fetchEquipment().catch(() => ({}) as Record<string, Equipment>), fetchRentRequests().catch(() => [] as RentRequest[])]);
@@ -43,12 +47,39 @@ export default function AdminScan() {
     setHistory(mine.filter((r) => r.status !== 'active'));
   };
 
+  const openBattery = async (raw: string) => {
+    const no = norm(raw);
+    setMsg(null);
+    setScanning(false);
+    const [all, reqs] = await Promise.all([fetchEquipment().catch(() => ({}) as Record<string, Equipment>), fetchRentRequests().catch(() => [] as RentRequest[])]);
+    const on = rentals.flatMap((b) => {
+      const e = all[b.id];
+      if (!e) return [];
+      return [e.battery1No, e.battery2No].map((x, i) => (norm(x) === no ? { bike: b, slot: i + 1 } : null)).filter((x): x is { bike: RentalBike; slot: number } => !!x);
+    });
+    const onIds = new Set(on.map((x) => x.bike.id));
+    const used = reqs
+      .filter((r) => norm(r.batteryNo) === no || (r.status === 'active' && onIds.has(r.bikeId)))
+      .sort((x, y) => (y.startedAt ?? y.createdAt).localeCompare(x.startedAt ?? x.createdAt));
+    setBat({ no, on, rent: used.find((r) => r.status === 'active') ?? null, history: used.filter((r) => r.status !== 'active') });
+  };
+
   const onCode = (text: string) => {
     if (text === last.current) return;
     last.current = text;
-    const id = parseBikeQr(text);
-    if (id) open(id);
+    const q = parseQr(text);
+    if (q?.kind === 'bike') open(q.id);
+    else if (q?.kind === 'battery') openBattery(q.id);
     else setMsg('Бул Jorgoarenda QR коду эмес');
+  };
+
+  // Кол менен: велосипеддин ID'си же батареянын номери
+  const openManual = () => {
+    const t = manual.trim();
+    const q = parseQr(t);
+    if (q) return q.kind === 'bike' ? open(q.id) : openBattery(q.id);
+    if (rentals.some((b) => b.id === t)) return open(t);
+    openBattery(t);
   };
 
   useEffect(() => {
@@ -57,6 +88,7 @@ export default function AdminScan() {
 
   const again = () => {
     setBike(null);
+    setBat(null);
     setRent(null);
     setHistory([]);
     setScanning(true);
@@ -74,14 +106,14 @@ export default function AdminScan() {
 
   return (
     <ScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
-      {!bike && (
+      {!bike && !bat && (
         <>
-          <Text style={styles.hint}>Велосипеддеги Jorgoarenda QR'ин камерага тууралаңыз. Маалымат админге гана көрүнөт.</Text>
+          <Text style={styles.hint}>Велосипеддеги же батареядагы Jorgoarenda QR'ин камерага тууралаңыз. Маалымат админге гана көрүнөт.</Text>
           <QRScanner onCode={onCode} active={scanning} />
           {msg && <Text style={{ color: colors.danger, textAlign: 'center', fontWeight: '600' }}>{msg}</Text>}
           <Card style={{ gap: 8 }}>
-            <Field label="Же велосипеддин ID'си" value={manual} onChangeText={setManual} placeholder="rent-..." autoCapitalize="none" />
-            <Button title="Ачуу" icon="magnify" variant="outline" disabled={manual.trim().length < 3} onPress={() => open(parseBikeQr(manual) ?? manual.trim())} />
+            <Field label="Же велосипеддин ID'си / батареянын номери" value={manual} onChangeText={setManual} placeholder="rent-... же B-007" autoCapitalize="none" />
+            <Button title="Ачуу" icon="magnify" variant="outline" disabled={manual.trim().length < 3} onPress={openManual} />
           </Card>
         </>
       )}
@@ -174,6 +206,67 @@ export default function AdminScan() {
           </Card>
 
           <Button title="Кийинки велосипедди скандоо" icon="qrcode-scan" onPress={again} />
+        </>
+      )}
+      {bat && (
+        <>
+          <Card style={{ gap: 10 }}>
+            <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
+              <View style={styles.thumb}>
+                <MaterialCommunityIcons name="battery-charging-high" size={36} color={colors.primary} />
+              </View>
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text style={styles.name}>Батарея {bat.no}</Text>
+                <Text style={[styles.badge, bat.rent ? styles.busy : styles.free]}>{bat.rent ? 'Ижарада' : bat.on.length ? 'Велосипедде' : 'Велосипедге коюлган эмес'}</Text>
+              </View>
+            </View>
+            {bat.on.length === 0 && <Text style={styles.hint}>Бул номер эч бир велосипеддин карточкасында жок. «Велосипеддер» барагынан велосипедге батарея номерин жазыңыз.</Text>}
+            {bat.on.map(({ bike: b, slot }) => (
+              <View key={b.id + slot} style={styles.kv}>
+                <Text style={styles.k}>{slot}-батарея</Text>
+                <Text style={[styles.link, { fontSize: 14 }]} onPress={() => open(b.id)}>
+                  {b.name} ›
+                </Text>
+              </View>
+            ))}
+            {bat.on.length > 1 && <Text style={{ color: colors.danger, fontWeight: '700' }}>⚠️ Бул номер {bat.on.length} велосипедде жазылып калыптыр — текшериңиз.</Text>}
+          </Card>
+
+          {bat.rent && (
+            <Card style={{ gap: 8 }}>
+              <Text style={styles.h}>Азыр кимде</Text>
+              {row('Кардар', bat.rent.name)}
+              {row('Телефон', bat.rent.phone)}
+              {row('Велосипед', bat.rent.bikeName)}
+              {row('Келишим №', bat.rent.contractNo)}
+              {row('Башталган', day(bat.rent.startedAt))}
+              {row('Төлөнгөн күнгө чейин', day(bat.rent.paidUntil))}
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <Button title="Келишим" icon="file-document" variant="outline" style={{ flex: 1 }} onPress={() => router.push({ pathname: '/admin/contract/[id]', params: { id: bat.rent!.id } })} />
+                {!!bat.rent.userId && <Button title="Кардар" icon="account" variant="outline" style={{ flex: 1 }} onPress={() => router.push({ pathname: '/admin/customer/[id]', params: { id: bat.rent!.userId! } })} />}
+              </View>
+            </Card>
+          )}
+
+          <Card style={{ gap: 10 }}>
+            <Text style={styles.h}>Батареянын тарыхы ({bat.history.length})</Text>
+            {bat.history.length === 0 && <Text style={styles.hint}>Мурунку ижараларда бул батарея жазылган эмес</Text>}
+            {bat.history.map((r) => (
+              <View key={r.id} style={styles.hist}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+                  <Text style={{ fontWeight: '800', color: colors.text, flex: 1 }}>{r.name || 'Кардар'}</Text>
+                  <Text style={[styles.badge, r.status === 'returned' ? styles.free : styles.gray]}>{STATUS[r.status]}</Text>
+                </View>
+                <Text style={styles.small}>
+                  {[r.bikeName, r.contractNo ? `Келишим №${r.contractNo}` : '', r.startedAt ? `${day(r.startedAt)} → ${day(r.returnedAt) ?? '…'}` : ''].filter(Boolean).join(' · ')}
+                </Text>
+                {r.batterySwapped && <Text style={[styles.small, { color: '#92400E', fontWeight: '700' }]}>🔄 Кайтарганда батарея алмашкан</Text>}
+                {!!r.returnNote && <Text style={styles.small}>📝 {r.returnNote}</Text>}
+              </View>
+            ))}
+          </Card>
+
+          <Button title="Кийинкисин скандоо" icon="qrcode-scan" onPress={again} />
         </>
       )}
     </ScrollView>
