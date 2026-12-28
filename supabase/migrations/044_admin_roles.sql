@@ -1,4 +1,4 @@
--- Админдердин ролдору: ижара панели менен дүкөн панели өзүнчө.
+-- Админдердин ролдору: ижара панели менен дүкөн панели өзүнчө. Ижарага каттоону админ жасайт (кардардан Gmail гана).
 --   all  — башкы админ: экөөнү тең көрөт, админдерди башкарат (мурунку админдердин баары ушул)
 --   rent — ижара админи: ижара панели гана, ижарага тиешелүү билдирмелер гана
 --   shop — дүкөн админи: дүкөн панели гана (заказ, оңдоо, мастер ж.б.), дүкөнгө тиешелүү билдирмелер гана
@@ -140,3 +140,99 @@ begin
 end $$;
 revoke all on function public.admin_remove(uuid) from public, anon;
 grant execute on function public.admin_remove(uuid) to authenticated;
+
+-- ─────────────────────────────────────────────────────────────
+-- Ижарага каттоо админ панелде: кардар Gmail'ин айтат, админ паспорт, селфи, туугандарды каттайт.
+-- Ижара админи же башкы админ гана.
+create or replace function public.is_rent_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$ select exists (select 1 from public.admins where user_id = auth.uid() and role in ('all', 'rent')); $$;
+revoke all on function public.is_rent_admin() from public;
+grant execute on function public.is_rent_admin() to authenticated;
+
+-- Админ кардардын документтерин жүктөй алат (documents/<кардардын id>/...)
+drop policy if exists "documents admin upload" on storage.objects;
+drop policy if exists "documents admin change" on storage.objects;
+drop policy if exists "documents admin delete" on storage.objects;
+create policy "documents admin upload" on storage.objects for insert to authenticated
+  with check (bucket_id = 'documents' and public.is_rent_admin());
+create policy "documents admin change" on storage.objects for update to authenticated
+  using (bucket_id = 'documents' and public.is_rent_admin());
+create policy "documents admin delete" on storage.objects for delete to authenticated
+  using (bucket_id = 'documents' and public.is_rent_admin());
+
+-- Gmail боюнча кардарды табуу: аккаунту барбы, мурун катталганбы
+create or replace function public.admin_rent_lookup(p_email text)
+returns table (user_id uuid, email text, has_profile boolean, profile jsonb)
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.is_rent_admin() then raise exception 'rent admin only'; end if;
+  return query
+    select u.id, u.email::text, p.id is not null, case when p.id is null then null else to_jsonb(p) end
+    from auth.users u left join public.profiles p on p.id = u.id
+    where lower(u.email) = lower(trim(p_email))
+    limit 1;
+end $$;
+revoke all on function public.admin_rent_lookup(text) from public, anon;
+grant execute on function public.admin_rent_lookup(text) to authenticated;
+
+-- Каттоону сактоо: профилди толтурат же жаңылайт, «текшерилди» деп белгилейт, кардарга билдирме
+create or replace function public.admin_rent_register(p_user uuid, p jsonb)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  existed boolean;
+begin
+  if not public.is_rent_admin() then raise exception 'rent admin only'; end if;
+  if not exists (select 1 from auth.users where id = p_user) then raise exception 'no_user'; end if;
+  select exists (select 1 from public.profiles where id = p_user and verified) into existed;
+  insert into public.profiles (id, full_name, phone, birth_date, address, passport_no, passport_issued_by, phone2,
+                               selfie_path, passport_path, license_path, relatives, verified)
+  values (p_user,
+    left(trim(coalesce(p->>'full_name', '')), 80), left(trim(coalesce(p->>'phone', '')), 30), left(trim(coalesce(p->>'birth_date', '')), 20),
+    left(trim(coalesce(p->>'address', '')), 200), left(upper(trim(coalesce(p->>'passport_no', ''))), 30),
+    left(trim(coalesce(p->>'passport_issued_by', '')), 80), left(trim(coalesce(p->>'phone2', '')), 30),
+    nullif(p->>'selfie_path', ''), nullif(p->>'passport_path', ''), nullif(p->>'license_path', ''),
+    coalesce(p->'relatives', '[]'::jsonb), true)
+  on conflict (id) do update set
+    full_name = excluded.full_name, phone = excluded.phone, birth_date = excluded.birth_date, address = excluded.address,
+    passport_no = excluded.passport_no, passport_issued_by = excluded.passport_issued_by, phone2 = excluded.phone2,
+    selfie_path = coalesce(excluded.selfie_path, public.profiles.selfie_path),
+    passport_path = coalesce(excluded.passport_path, public.profiles.passport_path),
+    license_path = coalesce(excluded.license_path, public.profiles.license_path),
+    relatives = excluded.relatives, verified = true;
+  if not existed then
+    perform public.notify_user(p_user, 'Ижарага катталдыңыз ✅', 'Эми колдонмодон велосипед ижарага ала аласыз.', 'info', 'rent-registered');
+  end if;
+end $$;
+revoke all on function public.admin_rent_register(uuid, jsonb) from public, anon;
+grant execute on function public.admin_rent_register(uuid, jsonb) to authenticated;
+
+-- Кардар «Админге кабар берүү» басат → ижара админдерине Gmail'и менен билдирме барат
+create or replace function public.request_rent_registration()
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  uid uuid := auth.uid();
+  em text;
+begin
+  if uid is null then raise exception 'not authenticated'; end if;
+  select email into em from auth.users where id = uid;
+  perform public.notify_admins('Ижарага каттоо сурамы', coalesce(em, '') || ' — ижарага каттап коюңуз',
+    '/admin/rent-register?email=' || coalesce(em, ''), 'rentreg-' || uid::text || '-' || to_char(now(), 'YYYYMMDD'));
+end $$;
+revoke all on function public.request_rent_registration() from public, anon;
+grant execute on function public.request_rent_registration() to authenticated;

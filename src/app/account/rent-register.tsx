@@ -1,15 +1,14 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { RentOnboarding } from '../../components/account/RentOnboarding';
+import { RentAskAdmin } from '../../components/account/RentAskAdmin';
 import { RequireAccount } from '../../components/account/RequireAccount';
 import { Button } from '../../components/ui';
 import { colors } from '../../config/theme';
 import { docsReady, useAccount } from '../../context/AccountContext';
 import { useT } from '../../i18n';
 
-// Ижарага катталуу — дүкөндүн каттоосунан өзүнчө: паспорт, селфи, туугандар (бир жолу).
-// Толтурулса — абалы: текшерүүдө же ырасталды.
+// Ижарага катталуу: кардардан Gmail гана. Документтерди админ панелден админ каттайт.
 export default function RentRegister() {
   return (
     <RequireAccount next="/account/rent-register">
@@ -21,7 +20,7 @@ export default function RentRegister() {
 function Body() {
   const { t } = useT();
   const { profile } = useAccount();
-  if (!docsReady(profile)) return <RentOnboarding />;
+  if (!docsReady(profile)) return <RentAskAdmin />;
   const ok = !!profile?.verified;
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }}>
@@ -34,7 +33,6 @@ function Body() {
         </Text>
       </View>
       <Button title={t('rr.choose')} icon="bicycle-electric" onPress={() => router.replace('/rent')} />
-      <Button title={t('rr.edit')} icon="folder-account-outline" variant="outline" onPress={() => router.push('/account/documents')} />
     </ScrollView>
   );
 }

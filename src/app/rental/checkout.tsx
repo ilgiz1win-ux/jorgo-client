@@ -3,7 +3,8 @@ import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LoginForm } from '../../components/account/LoginForm';
-import { RentOnboarding, RentSteps } from '../../components/account/RentOnboarding';
+import { RentSteps } from '../../components/account/RentOnboarding';
+import { RentAskAdmin } from '../../components/account/RentAskAdmin';
 import { PopIn } from '../../components/anim';
 import { BIKE_IMAGE, BIKE_RATIO } from '../../components/BikeRide';
 import { Button, Field } from '../../components/ui';
@@ -212,7 +213,7 @@ function Checkout() {
   );
 }
 
-// Ижараны тариздөө: 1) катталуу/кирүү 2) паспорт, документтер, туугандар 3) тариздөө
+// Ижараны тариздөө: 1) Gmail менен кирүү 2) админ каттаган болсо — тариздөө, болбосо «админге кабар берүү»
 function Gate() {
   const { t } = useT();
   const { ready, profile } = useAccount();
@@ -226,7 +227,7 @@ function Gate() {
         <LoginForm onDone={() => {}} subtitle={t('rent.loginSub')} />
       </View>
     );
-  if (!docsReady(profile)) return <RentOnboarding />;
+  if (!docsReady(profile)) return <RentAskAdmin />;
   return <Checkout />;
 }
 

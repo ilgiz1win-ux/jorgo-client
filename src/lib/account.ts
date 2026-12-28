@@ -32,7 +32,7 @@ export type Profile = {
   verified: boolean;
 };
 
-type Row = {
+export type Row = {
   id: string;
   full_name: string;
   phone: string;
@@ -52,7 +52,7 @@ export const DOCS_BUCKET = 'documents';
 const LOCAL_USER = 'jorgo.local.customer';
 const LOCAL_PROFILES = 'jorgo.local.profiles';
 
-const fromRow = (r: Row): Profile => ({
+export const fromRow = (r: Row): Profile => ({
   id: r.id,
   fullName: r.full_name,
   phone: r.phone,
@@ -68,7 +68,7 @@ const fromRow = (r: Row): Profile => ({
   phone2: r.phone2 ?? '',
 });
 
-const toRow = (p: Profile) => {
+export const toRow = (p: Profile) => {
   const relatives = p.relatives
     .map((x) => ({ name: x.name.trim(), relation: x.relation.trim(), phone: x.phone.trim() }))
     .filter((x) => x.name || x.phone)
