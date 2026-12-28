@@ -21,7 +21,8 @@ export function LoginForm({ onDone, subtitle, masterOnly }: { onDone: () => void
   // Почта менен кирүү күйүк болсо, телефон менен жаңы каттоо жок (эски аккаунттар кире берет)
   const emailMain = !masterOnly && SHOP.authMethods[0] === 'email';
   // Негизги жол — почта (Gmail) коду; телефон + сырсөз да калды
-  const [method, setMethod] = useState<'email' | 'phone'>(masterOnly ? 'phone' : (SHOP.authMethods[0] ?? 'phone'));
+  // Мастерлер да Gmail коду менен кирет (админ «Мастерлер» бөлүмүндө Gmail'ин жазат); эски телефон аккаунту да калды
+  const [method, setMethod] = useState<'email' | 'phone'>(masterOnly && SHOP.authMethods.includes('email') ? 'email' : masterOnly ? 'phone' : (SHOP.authMethods[0] ?? 'phone'));
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');

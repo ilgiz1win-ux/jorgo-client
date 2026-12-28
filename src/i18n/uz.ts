@@ -443,7 +443,7 @@ export const uz: Record<TKey, string> = {
   'chat.askOutcall': "💬 Chiqish narxi? Chatda so'rang",
   'ma.trialInfo': "Ishga qabul qilinsangiz, avval 1 oy bizning shoxobchada ishlaysiz. Keyin mijozlarga chiqib, usta panelidan buyurtma olasiz — login va parolni o'shanda beramiz.",
   'mp.login': "Usta sifatida kirish",
-  'mp.loginSub': "Login va parolni administrator beradi. Ustalar o'zi ro'yxatdan o'tmaydi.",
+  'mp.loginSub': "Administrator Gmailingizni «Ustalar» bo‘limiga yozadi. Shu Gmail bilan kiring — pochtangizga kod keladi.",
   'mp.notMaster2': "Bu usta akkaunti emas. Usta akkauntini faqat administrator yaratadi — login va parolni undan oling.",
   'mp.otherAccount': "Boshqa akkaunt bilan kirish",
   'mp.myAccount': "Mening akkauntim",

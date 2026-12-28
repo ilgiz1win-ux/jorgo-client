@@ -1,6 +1,7 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useChatUnread } from '../../hooks/useChatUnread';
-import { Link, router } from 'expo-router';
+import { Link, Redirect, router } from 'expo-router';
+import { useIsMaster } from '../../hooks/useIsMaster';
 import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ReviewsCarousel, StatsRow } from '../../components/HomeSections';
@@ -46,6 +47,8 @@ export default function Home() {
   const onSale = products.filter((p) => p.oldPrice && p.oldPrice > p.price);
   const activePromos = promos.filter((p) => p.active);
   const showSkeleton = loading && products.length === 0;
+  // Мастер кирсе — колдонмо мастер панелинен ачылат
+  const isMaster = useIsMaster();
 
   const all = (
     <Link href="/catalog" style={styles.link}>
@@ -53,6 +56,7 @@ export default function Home() {
     </Link>
   );
 
+  if (isMaster) return <Redirect href="/master" />;
   return (
     <ScrollView
       contentContainerStyle={{ paddingBottom: 96 }}

@@ -1,216 +1,23 @@
-import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
-import { MasterPayEdit } from '../../components/admin/MasterPayBox';
-import { Button, Card } from '../../components/ui';
-import { colors, radius } from '../../config/theme';
+import { router } from 'expo-router';
+import { StyleSheet, View } from 'react-native';
+import { MasterWork } from '../../components/master/MasterWork';
+import { Button } from '../../components/ui';
 import { useAdminAuth } from '../../context/AdminAuthContext';
-import { useContent } from '../../context/ContentContext';
-import { BikeRepair, fetchBikeRepairs } from '../../lib/bikeRepairs';
-import { formatPrice } from '../../lib/format';
-import { bishkekDay, fetchMasterPays, fetchPayouts, fetchShifts, hhmm, MasterPay, MasterPayout, MasterShift, payOf, saveMyPay, setMyOutcall, shiftEnd, shiftStart, workOf } from '../../lib/masterWork';
 
-const dayMinus = (n: number) => bishkekDay(new Date(Date.now() - n * 86400000));
-
-// Мастердин барагы: «Жумушка чыктым», «Выездге чыгуу», бүгүнкү кызматтар, пайызы, которулган акча
+// Админ панелдеги мастердин барагы («Менин ишим»)
 export default function MyWork() {
-  const { master: me } = useAdminAuth();
-  const { masters } = useContent();
-  const [repairs, setRepairs] = useState<BikeRepair[]>([]);
-  const [pay, setPay] = useState<MasterPay | null>(null);
-  const [payouts, setPayouts] = useState<MasterPayout[]>([]);
-  const [shift, setShift] = useState<MasterShift | null>(null);
-  const [outcall, setOutcall] = useState(false);
-  const [askOutcall, setAskOutcall] = useState(false);
-  const [askEnd, setAskEnd] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const [showPay, setShowPay] = useState(false);
-
-  const mine = me ? masters.find((m) => m.id === me.id) : undefined;
-  useEffect(() => {
-    if (mine) setOutcall(mine.outcall);
-  }, [mine]);
-
-  const load = useCallback(async () => {
-    if (!me) return;
-    setBusy(true);
-    try {
-      const [r, p, po, sh] = await Promise.all([fetchBikeRepairs(), fetchMasterPays(), fetchPayouts(me.id), fetchShifts(dayMinus(0), me.id)]);
-      setRepairs(r);
-      setPay(payOf(p, me.id));
-      setPayouts(po);
-      setShift(sh.find((s) => s.day === bishkekDay()) ?? null);
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
-    }
-    setBusy(false);
-  }, [me]);
-  // Барак ачылган сайын жаңыланат (ремонт жазып кайтканда да)
-  useFocusEffect(
-    useCallback(() => {
-      load();
-    }, [load]),
-  );
-
-  const act = async (fn: () => Promise<unknown>) => {
-    setBusy(true);
-    setErr(null);
-    try {
-      await fn();
-      await load();
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
-    }
-    setBusy(false);
-  };
-
-  if (!me) return <Text style={{ padding: 16, color: colors.muted }}>Бул барак мастерлер үчүн. Мастер өз Gmail'и менен кириши керек.</Text>;
-  const pct = pay?.percent ?? 50;
-  const today = bishkekDay();
-  const month = today.slice(0, 7);
-  const wToday = workOf(repairs.filter((r) => bishkekDay(new Date(r.createdAt)) === today), me, pct);
-  const wMonth = workOf(repairs.filter((r) => bishkekDay(new Date(r.createdAt)).startsWith(month)), me, pct);
-  const wAll = workOf(repairs, me, pct);
-  const paidAll = payouts.reduce((s, p) => s + p.amount, 0);
-  const due = Math.max(0, wAll.earned - paidAll);
-
-  const toggleOutcall = (v: boolean) => {
-    if (v) return setAskOutcall(true);
-    setOutcall(false);
-    act(() => setMyOutcall(me.id, false));
-  };
-
+  const { master } = useAdminAuth();
   return (
-    <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40 }} refreshControl={<RefreshControl refreshing={busy} onRefresh={load} />} keyboardShouldPersistTaps="handled">
-      <View style={{ alignItems: 'center', gap: 2 }}>
-        <Text style={styles.hello}>👨‍🔧 {me.name}</Text>
-        {!!me.branch && <Text style={styles.muted}>📍 {me.branch}</Text>}
-      </View>
-      {err && <Text style={{ color: colors.danger }}>{err}</Text>}
-
-      {/* Жумушка чыгуу */}
-      <Card style={[styles.box, { borderColor: shift ? colors.success : colors.primary }]}>
-        {shift ? (
-          <>
-            <Text style={[styles.big, { color: colors.success }]}>✅ Жумушка келдиңиз: {hhmm(shift.startedAt)}</Text>
-            {shift.endedAt ? (
-              <Text style={styles.line}>🏁 Жумуштан кеттиңиз: {hhmm(shift.endedAt)}</Text>
-            ) : askEnd ? (
-              <View style={{ gap: 8 }}>
-                <Text style={styles.line}>Жумуштан кетесизби?</Text>
-                <View style={styles.row}>
-                  <Button title="Жок" variant="outline" onPress={() => setAskEnd(false)} style={{ flex: 1 }} />
-                  <Button title="Ооба, кеттим" icon="exit-run" onPress={() => { setAskEnd(false); act(() => shiftEnd(me.id)); }} style={{ flex: 1 }} />
-                </View>
-              </View>
-            ) : (
-              <Button title="Жумуштан кеттим" icon="exit-run" variant="outline" onPress={() => setAskEnd(true)} disabled={busy} />
-            )}
-          </>
-        ) : (
-          <>
-            <Text style={styles.line}>Жумушка келгенде басыңыз — админге саат канчада келгениңиз көрүнөт.</Text>
-            <Pressable style={[styles.startBtn, busy && { opacity: 0.6 }]} disabled={busy} onPress={() => act(() => shiftStart(me.id, me.branch))} accessibilityRole="button">
-              <MaterialCommunityIcons name="account-clock" size={30} color="#fff" />
-              <Text style={styles.startTxt}>Жумушка чыктым</Text>
-            </Pressable>
-          </>
-        )}
-      </Card>
-
-      {/* Выезд */}
-      <Card style={[styles.box, { borderColor: outcall ? '#2563EB' : colors.border }]}>
+    <MasterWork
+      me={master}
+      actions={
         <View style={styles.row}>
-          <MaterialCommunityIcons name="car-side" size={26} color={outcall ? '#2563EB' : colors.muted} />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.h}>Выездге чыгуу</Text>
-            <Text style={styles.muted}>{outcall ? '🚗 Күйүк: кардарлар сизди үйүнө чакыра алат' : 'Өчүк: выезд заказы сизге түшпөйт'}</Text>
-          </View>
-          <Switch value={outcall} onValueChange={toggleOutcall} disabled={busy} trackColor={{ true: '#2563EB', false: colors.border }} />
+          <Button title="QR сканер · ремонт" icon="qrcode-scan" onPress={() => router.push('/admin/scan')} style={{ flex: 1 }} />
+          <Button title="Ремонттарым" icon="wrench-cog" variant="outline" onPress={() => router.push('/admin/bike-repairs')} style={{ flex: 1 }} />
         </View>
-        {askOutcall && (
-          <View style={styles.ask}>
-            <Text style={{ fontWeight: '900', color: colors.text, fontSize: 16, textAlign: 'center' }}>🚗 Чын эле выездге даярсызбы?</Text>
-            <Text style={[styles.muted, { textAlign: 'center' }]}>Күйгүзсөңүз, кардарлар сизди үйүнө чакыра баштайт.</Text>
-            <View style={styles.row}>
-              <Button title="Жок" variant="outline" onPress={() => setAskOutcall(false)} style={{ flex: 1 }} />
-              <Button title="Ооба, даярмын" icon="check" onPress={() => { setAskOutcall(false); setOutcall(true); act(() => setMyOutcall(me.id, true)); }} style={{ flex: 1 }} />
-            </View>
-          </View>
-        )}
-      </Card>
-
-      {/* Иш жана акча */}
-      <Card style={{ gap: 8 }}>
-        <Text style={styles.h}>📊 Менин ишим · пайызым {pct}%</Text>
-        <View style={styles.grid}>
-          <Cell k="Бүгүн кызмат" v={String(wToday.services)} />
-          <Cell k="Бүгүн тиешелүү" v={formatPrice(wToday.earned)} strong />
-          <Cell k="Ушул айда кызмат" v={String(wMonth.services)} />
-          <Cell k="Ушул айда тиешелүү" v={formatPrice(wMonth.earned)} strong />
-        </View>
-        <Text style={styles.muted}>Тиешелүү = кызматтардын суммасы × {pct}% (запчасть кирбейт)</Text>
-        <View style={styles.dueRow}>
-          <Text style={styles.line}>Жалпы {formatPrice(wAll.earned)} · алдым {formatPrice(paidAll)}</Text>
-          <Text style={{ fontWeight: '900', color: due > 0 ? '#B45309' : colors.success }}>{due > 0 ? `Күтүлүүдө: ${formatPrice(due)}` : 'Баары алынды ✅'}</Text>
-        </View>
-      </Card>
-
-      <View style={styles.row}>
-        <Button title="QR сканер · ремонт" icon="qrcode-scan" onPress={() => router.push('/admin/scan')} style={{ flex: 1 }} />
-        <Button title="Ремонттарым" icon="wrench-cog" variant="outline" onPress={() => router.push('/admin/bike-repairs')} style={{ flex: 1 }} />
-      </View>
-
-      {payouts.length > 0 && (
-        <Card style={{ gap: 6 }}>
-          <Text style={styles.h}>💸 Мага которулгандар</Text>
-          {payouts.slice(0, 20).map((p) => (
-            <Text key={p.id} style={styles.line}>
-              {new Date(p.createdAt).toLocaleDateString('ru-RU', { timeZone: 'Asia/Bishkek' })} · <Text style={{ fontWeight: '900' }}>{formatPrice(p.amount)}</Text> · {p.method}
-              {p.note ? ` · ${p.note}` : ''}
-            </Text>
-          ))}
-        </Card>
-      )}
-
-      {pay && (
-        <Card style={{ gap: 8 }}>
-          <Pressable onPress={() => setShowPay(!showPay)} style={styles.row} accessibilityRole="button">
-            <Text style={[styles.h, { flex: 1 }]}>💳 Акча кайда которулсун (банк, QR)</Text>
-            <MaterialCommunityIcons name={showPay ? 'chevron-up' : 'chevron-down'} size={22} color={colors.muted} />
-          </Pressable>
-          {!showPay && <Text style={styles.muted}>{pay.bank || pay.account ? `${pay.bank} ${pay.account}`.trim() + (pay.qrUrl ? ' · QR бар' : '') : 'Коюла элек — басып толтуруңуз'}</Text>}
-          {showPay && <MasterPayEdit pay={pay} onSave={(p) => saveMyPay(me.id, p.bank, p.account, p.qrUrl).then(load)} />}
-        </Card>
-      )}
-    </ScrollView>
+      }
+    />
   );
 }
 
-function Cell({ k, v, strong }: { k: string; v: string; strong?: boolean }) {
-  return (
-    <View style={styles.cell}>
-      <Text style={styles.small}>{k}</Text>
-      <Text style={{ fontWeight: '900', color: strong ? colors.success : colors.text, fontSize: 18 }}>{v}</Text>
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
-  hello: { fontSize: 22, fontWeight: '900', color: colors.text },
-  muted: { color: colors.muted, fontSize: 13 },
-  small: { color: colors.muted, fontSize: 12 },
-  line: { color: colors.text, fontSize: 14 },
-  big: { fontSize: 18, fontWeight: '900' },
-  h: { fontWeight: '900', color: colors.text, fontSize: 16 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
-  box: { gap: 10, borderWidth: 2 },
-  startBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: colors.success, borderRadius: radius.lg, paddingVertical: 18 },
-  startTxt: { color: '#fff', fontWeight: '900', fontSize: 20 },
-  ask: { gap: 8, backgroundColor: '#EFF6FF', borderRadius: radius.md, padding: 12, borderWidth: 1.5, borderColor: '#2563EB' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  cell: { flexGrow: 1, flexBasis: '45%', backgroundColor: colors.bg, borderRadius: radius.md, padding: 10, gap: 2 },
-  dueRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center', justifyContent: 'space-between' },
-});
+const styles = StyleSheet.create({ row: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' } });

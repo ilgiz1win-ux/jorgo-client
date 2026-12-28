@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../config/backend';
 import { base64ToBytes } from './catalogApi';
 import { supabase } from './supabase';
+import { claimAdminInvite, localMasterByEmail } from './masterLogins';
 import { getWalletSettings, localChargeOutcall, localRefundOutcall, localUserId } from './wallet';
 import { fetchOutcall, fetchSections } from './contentApi';
 
@@ -192,15 +193,22 @@ export async function updateRepair(id: string, patch: { status?: RepairStatus; m
 }
 
 // Кирген колдонуучу мастер болсо — анын мастер ID'си
-export async function myMasterId(userId?: string): Promise<string | null> {
+export async function myMasterId(userId?: string, email?: string): Promise<string | null> {
   if (!supabase) {
     if (!userId) return null;
+    // Демо: админ Gmail'ин жазган мастер
+    if (email) {
+      const g = await localMasterByEmail(email);
+      if (g) return g.id;
+    }
     const links = await read<Record<string, string>>(LOCAL_LINKS, {});
     const id = Object.keys(links).find((m) => links[m] === userId) ?? null;
     // Сынак айында панел жабык
     const hires = await read<Record<string, MasterHire>>(LOCAL_HIRES, {});
     return id && hires[id] && !hires[id].panelOpen ? null : id;
   }
+  // Админ мастерге Gmail жазып койгон болсо — биринчи киргенде мастер аккаунту ачылат (046)
+  await claimAdminInvite();
   const { data, error } = await supabase.rpc('my_master_id');
   if (error) return null;
   return (data as string | null) ?? null;

@@ -56,11 +56,13 @@ export default function TabsLayout() {
         sceneStyle: { backgroundColor: colors.bg },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: t('tab.home'), headerShown: false, tabBarIcon: icon('home') }} />
-      <Tabs.Screen name="catalog" options={{ title: t('tab.catalog'), tabBarIcon: icon('view-grid') }} />
-      <Tabs.Screen name="rent" options={{ title: t('tab.rent'), headerShown: false, tabBarStyle: { display: 'none' }, tabBarIcon: icon('bicycle-electric'), href: rentOn ? undefined : null }} />
+      {/* Мастер кирсе — колдонмо мастер режимине өтөт: дүкөндүн табдары жашырылат, «Мастер» табы биринчи (кардарга жашырылган) */}
+      <Tabs.Screen name="master" options={{ title: t('mp.tab'), href: isMaster ? '/master' : null, tabBarIcon: icon('account-hard-hat'), tabBarBadge: newJobs > 0 ? newJobs : undefined, tabBarBadgeStyle: { backgroundColor: colors.danger } }} />
+      <Tabs.Screen name="index" options={{ title: t('tab.home'), headerShown: false, tabBarIcon: icon('home'), href: isMaster ? null : undefined }} />
+      <Tabs.Screen name="catalog" options={{ title: t('tab.catalog'), tabBarIcon: icon('view-grid'), href: isMaster ? null : undefined }} />
+      <Tabs.Screen name="rent" options={{ title: t('tab.rent'), headerShown: false, tabBarStyle: { display: 'none' }, tabBarIcon: icon('bicycle-electric'), href: rentOn && !isMaster ? undefined : null }} />
       {/* «＋ Сатуу» ортодо: сол жагында 3 таб, оң жагында 3 таб */}
-      <Tabs.Screen name="sale" options={{ title: t('ls.tab'), headerTitle: t('ls.title'), tabBarIcon: SellTabIcon, href: sellOn ? undefined : null }} />
+      <Tabs.Screen name="sale" options={{ title: t('ls.tab'), headerTitle: t('ls.title'), tabBarIcon: SellTabIcon, href: sellOn && !isMaster ? undefined : null }} />
       {/* Выезд табы: админ выездди өчүрсө — жашырылат (оңдоого башкы беттеги «Оңдоо» плиткасынан кирет) */}
       <Tabs.Screen
         name="repair"
@@ -71,11 +73,11 @@ export default function TabsLayout() {
         options={{
           title: t('tab.cart'),
           tabBarIcon: CartTabIcon,
+          href: isMaster ? null : undefined,
           tabBarBadge: count > 0 ? count : undefined,
           tabBarBadgeStyle: { backgroundColor: colors.accent },
         }}
       />
-      <Tabs.Screen name="master" options={{ title: t('mp.tab'), href: isMaster ? '/master' : null, tabBarIcon: icon('account-hard-hat'), tabBarBadge: newJobs > 0 ? newJobs : undefined, tabBarBadgeStyle: { backgroundColor: colors.danger } }} />
       <Tabs.Screen name="contacts" options={{ title: t('tab.contacts'), tabBarIcon: icon('phone') }} />
     </Tabs>
       {/* Ылдыйкы меню (болжол менен 50px) үстүндө */}

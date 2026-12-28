@@ -9,7 +9,7 @@ export function useIsMaster(refreshOnFocus = false): boolean {
   const [isMaster, setIsMaster] = useState(false);
   const check = useCallback(() => {
     if (!profile) return setIsMaster(false);
-    myMasterId(profile.id)
+    myMasterId(profile.id, profile.email)
       .then((m) => setIsMaster(!!m))
       .catch(() => setIsMaster(false));
   }, [profile]);
