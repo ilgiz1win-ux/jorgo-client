@@ -3,6 +3,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { MasterPayEdit, MasterPayView } from '../../components/admin/MasterPayBox';
+import { ShiftCalendar } from '../../components/master/ShiftCalendar';
 import { Button, Card, Chip } from '../../components/ui';
 import { colors, radius } from '../../config/theme';
 import { useAdminAuth } from '../../context/AdminAuthContext';
@@ -244,12 +245,7 @@ function MasterCard(props: {
             </View>
           ))}
 
-          {shifts.length > 0 && <Text style={styles.h}>🕘 Жумушка келген убакыт</Text>}
-          {[...new Set(shifts.map((s) => s.day))].slice(0, 14).map((d) => (
-            <Text key={d} style={styles.line}>
-              {new Date(d + 'T00:00:00').toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', weekday: 'short' })}: {shiftsText(shiftsOfDay(shifts, d))}
-            </Text>
-          ))}
+          <ShiftCalendar masterId={m.id} />
 
           <Text style={styles.h}>⚙️ Пайызы жана реквизити</Text>
           <MasterPayEdit pay={pay} withPercent onSave={async (p) => { await saveMasterPay(p); props.onChanged(); }} />

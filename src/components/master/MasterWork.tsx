@@ -8,6 +8,7 @@ import { colors, radius } from '../../config/theme';
 import { useContent } from '../../context/ContentContext';
 import { BikeRepair, fetchBikeRepairs } from '../../lib/bikeRepairs';
 import { formatPrice } from '../../lib/format';
+import { ShiftCalendar } from './ShiftCalendar';
 import type { AdminMaster } from '../../lib/masterLogins';
 import { bishkekDay, fetchMasterPays, fetchPayouts, fetchShifts, hhmm, MasterPay, MasterPayout, MasterShift, payOf, shiftsOfDay, saveMyPay, setMyOutcall, shiftEnd, shiftStart, workOf } from '../../lib/masterWork';
 
@@ -149,6 +150,8 @@ export function MasterWork({ me, actions, embedded }: { me: AdminMaster | null; 
           </View>
         )}
       </Card>
+
+      <ShiftCalendar masterId={me.id} refreshKey={todayShifts} />
 
       {/* Иш жана акча */}
       <Card style={{ gap: 8 }}>
