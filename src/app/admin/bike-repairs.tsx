@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, usePathname } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { BikeRepairView } from '../../components/admin/BikeRepairForm';
@@ -28,6 +28,8 @@ const sinceOf = (p: PeriodId) => {
 
 export default function BikeRepairs() {
   const { role, branch: myBranch, master: me } = useAdminAuth();
+  // Кардардын колдонмосундагы мастер — өзүнүн сканерине
+  const inApp = !usePathname().startsWith('/admin');
   const { branches } = useContent();
   const [period, setPeriod] = useState<PeriodId>('month');
   const [branch, setBranch] = useState(role === 'branch' ? myBranch : '');
@@ -85,7 +87,7 @@ export default function BikeRepairs() {
   return (
     <ScrollView contentContainerStyle={styles.wrap} refreshControl={<RefreshControl refreshing={busy} onRefresh={load} />}>
       <Text style={styles.hint}>Ижара велосипеддеринин ремонту өзүнчө эсептелет. Ремонтту точкада велосипеддин QR'ин скандап жазасыз.</Text>
-      <Button title="QR скандап ремонт жазуу" icon="qrcode-scan" onPress={() => router.push('/admin/scan')} />
+      <Button title="QR скандап ремонт жазуу" icon="qrcode-scan" onPress={() => router.push(inApp ? '/master-scan' : '/admin/scan')} />
       <View style={styles.chips}>
         {PERIODS.map((p) => (
           <Chip key={p.id} label={p.label} active={period === p.id} onPress={() => setPeriod(p.id)} />

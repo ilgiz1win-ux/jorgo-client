@@ -42,6 +42,8 @@ function RootStack() {
         <Stack.Screen name="news" options={{ title: t('news.title') }} />
         <Stack.Screen name="masters" options={{ title: t('masters.title') }} />
         <Stack.Screen name="master-panel" options={{ title: t('mp.title') }} />
+        <Stack.Screen name="master-scan" options={{ title: 'QR сканер · ремонт' }} />
+        <Stack.Screen name="master-repairs" options={{ title: 'Менин ремонттарым' }} />
         <Stack.Screen name="become-master" options={{ title: t('ma.title') }} />
         <Stack.Screen name="chat" options={{ title: t('chat.title') }} />
         <Stack.Screen name="wallet" options={{ title: t('w.title') }} />

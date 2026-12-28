@@ -1,6 +1,7 @@
 import { Redirect, Stack, usePathname } from 'expo-router';
 import { APP_VARIANT } from '../../config/variant';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Linking, Platform, Text, View } from 'react-native';
+import { Button } from '../../components/ui';
 import { AdminLogin } from '../../components/admin/AdminLogin';
 import { AdminSidebar } from '../../components/admin/AdminSidebar';
 import { useWide } from '../../components/admin/useWide';
@@ -8,8 +9,24 @@ import { canOpen, homeOf } from '../../components/admin/sections';
 import { adminColors, colors } from '../../config/theme';
 import { AdminAuthProvider, useAdminAuth } from '../../context/AdminAuthContext';
 
+// Кардардын сайты: панель /panel/ ичинде, кардар колдонмосу анын бир деңгээл жогорусунда
+const appUrl = () => (Platform.OS === 'web' && typeof window !== 'undefined' ? `${window.location.origin}${window.location.pathname.split('/panel')[0]}/master` : null);
+
+function MasterMoved({ onLogout }: { onLogout: () => void }) {
+  const url = appUrl();
+  return (
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 14 }}>
+      <Text style={{ fontSize: 40 }}>👨‍🔧</Text>
+      <Text style={{ fontSize: 18, fontWeight: '900', textAlign: 'center', color: colors.text }}>Мастер панели кардардын колдонмосуна көчтү</Text>
+      <Text style={{ textAlign: 'center', color: colors.muted }}>Jorgo колдонмосун (же сайтты) ачып, «Аккаунт» → «Мастер панели» бөлүмүнөн ушул эле Gmail менен кириңиз.</Text>
+      {url && <Button title="Мастер панелин ачуу" icon="open-in-new" onPress={() => Linking.openURL(url)} />}
+      <Button title="Чыгуу" icon="logout" variant="outline" onPress={onLogout} />
+    </View>
+  );
+}
+
 function Gate() {
-  const { ready, authed, role, master } = useAdminAuth();
+  const { ready, authed, role, master, logout } = useAdminAuth();
   const wide = useWide();
   const path = usePathname();
   if (!ready) {
@@ -20,6 +37,9 @@ function Gate() {
     );
   }
   if (!authed) return <AdminLogin />;
+  // Мастер панели кардардын колдонмосунда: мастер ошол жактан өз Gmail'и менен кирет
+  if (master && APP_VARIANT === 'admin') return <MasterMoved onLogout={logout} />;
+  if (master && (path === '/admin' || path === '/admin/' || path === '/admin/my-work')) return <Redirect href="/master" />;
   // Ижара админи — ижара панелине, дүкөн админи — дүкөн панелине гана
   const isHome = path === '/admin' || path === '/admin/' || path === '/';
   if ((role === 'rent' || role === 'branch') && isHome) return <Redirect href={homeOf(role, !!master)} />;
