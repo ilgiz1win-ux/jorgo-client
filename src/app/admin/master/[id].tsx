@@ -2,6 +2,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Image, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { MasterGmailCard } from '../../../components/admin/MasterGmailCard';
 import { Card, Chip } from '../../../components/ui';
 import { colors, radius } from '../../../config/theme';
 import { useContent } from '../../../context/ContentContext';
@@ -129,6 +130,8 @@ export default function AdminMasterAccount() {
         </View>
       </Card>
       {error && <Text style={{ color: colors.danger }}>{error}</Text>}
+
+      <MasterGmailCard m={m} />
 
       {hire && (
         <Card style={[{ gap: 6, borderWidth: 1.5 }, { borderColor: hire.panelOpen ? colors.success : '#D97706' }]}>

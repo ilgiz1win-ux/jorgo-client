@@ -15,11 +15,11 @@ export type RepairRenter = { name: string; userId?: string };
 
 // Точкада ижара велосипедин ремонттоо: запчасть, кызмат, мастер, ким төлөйт
 export function BikeRepairForm({ bike, rent, balance, onDone, onCancel }: { bike: RepairBike; rent: RepairRenter | null; balance: number | null; onDone: (r: RepairResult) => void; onCancel: () => void }) {
-  const { role, branch: myBranch } = useAdminAuth();
+  const { role, branch: myBranch, master: me } = useAdminAuth();
   const { branches, masters } = useContent();
   const { products, services: catalogServices } = useCatalog();
   const [branch, setBranch] = useState(role === 'branch' ? myBranch : '');
-  const [master, setMaster] = useState('');
+  const [master, setMaster] = useState(me?.name ?? '');
   const [parts, setParts] = useState<RepairLine[]>([]);
   const [services, setServices] = useState<RepairLine[]>([]);
   const [q, setQ] = useState('');
@@ -57,7 +57,7 @@ export function BikeRepairForm({ bike, rent, balance, onDone, onCancel }: { bike
     setBusy(true);
     setErr(null);
     try {
-      const r = await addBikeRepair({ bikeId: bike.id, listingId: bike.listingId, ownerId: bike.ownerId, bikeName: bike.name, branch, master, parts, services, payer, paidNow: payer === 'renter' ? paidNum : 0, paidMethod: method, note });
+      const r = await addBikeRepair({ bikeId: bike.id, listingId: bike.listingId, ownerId: bike.ownerId, bikeName: bike.name, branch, master, masterId: me?.id ?? masters.find((x) => x.name === master.trim())?.id, parts, services, payer, paidNow: payer === 'renter' ? paidNum : 0, paidMethod: method, note });
       onDone(r);
     } catch (e) {
       const m = e instanceof Error ? e.message : String(e);
@@ -108,6 +108,10 @@ export function BikeRepairForm({ bike, rent, balance, onDone, onCancel }: { bike
       )}
 
       <Text style={styles.label}>Ким оңдоду (мастер) *</Text>
+      {me ? (
+        <Text style={styles.fixed}>👨‍🔧 {me.name}</Text>
+      ) : (
+        <>
       {branchMasters.length > 0 && (
         <View style={styles.chips}>
           {branchMasters.map((m) => (
@@ -116,6 +120,8 @@ export function BikeRepairForm({ bike, rent, balance, onDone, onCancel }: { bike
         </View>
       )}
       <TextInput style={styles.in} value={master} onChangeText={setMaster} placeholder="Мастердин аты" placeholderTextColor={colors.muted} />
+        </>
+      )}
 
       <Text style={styles.label}>🔩 Коюлган запчасттар</Text>
       <TextInput style={styles.in} value={q} onChangeText={setQ} placeholder="Каталогдон издөө: камера, тормоз, контроллер…" placeholderTextColor={colors.muted} />

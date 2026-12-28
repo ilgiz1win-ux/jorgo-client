@@ -11,7 +11,7 @@ const LOGO = require('../../../assets/brand/logo.png');
 // Ноутбукта: сол жакта дайыма көрүнүп турган меню (телефондо жок — плиткалар колдонулат)
 export function AdminSidebar() {
   const path = usePathname();
-  const { logout, email, role, branch } = useAdminAuth();
+  const { logout, email, role, branch, master } = useAdminAuth();
   const { unread, chatUnread, newRepairs } = useAdminBadges();
   const badge = (href: Tile['href']) => (href === '/admin/chats' ? chatUnread : href === '/admin/repairs' ? newRepairs : href === '/admin/notifications' ? unread : 0);
   const isHome = path === '/admin' || path === '/admin/' || path === '/';
@@ -56,9 +56,11 @@ export function AdminSidebar() {
       <ScrollView contentContainerStyle={{ paddingBottom: 16 }}>
         {role === 'branch' && (
           <>
-            <Text style={styles.group}>{branch ? `ТОЧКА · ${branch.toUpperCase()}` : 'ТОЧКА'}</Text>
+            <Text style={styles.group}>{master ? `МАСТЕР · ${master.name.toUpperCase()}` : branch ? `ТОЧКА · ${branch.toUpperCase()}` : 'ТОЧКА'}</Text>
+            {master && !!branch && <Text style={[styles.group, { paddingTop: 0 }]}>📍 {branch}</Text>}
+            {master && item('/admin/my-work', 'Менин ишим', 'account-hard-hat', '#B45309')}
             {item('/admin/scan', 'QR сканер · ремонт', 'qrcode-scan', '#0B3D1E')}
-            {item('/admin/bike-repairs', 'Ремонт эсеби', 'wrench-cog', '#9A3412')}
+            {item('/admin/bike-repairs', master ? 'Менин ремонттарым' : 'Ремонт эсеби', 'wrench-cog', '#9A3412')}
             {item('/admin/notifications', 'Билдирмелер', 'bell-ring', '#D97706')}
           </>
         )}
