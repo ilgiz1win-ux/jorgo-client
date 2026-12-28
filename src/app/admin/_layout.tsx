@@ -37,6 +37,7 @@ function Gate() {
       <Stack.Screen name="index" options={{ title: role === 'shop' ? 'Дүкөн панели' : 'Админ панель' }} />
       <Stack.Screen name="ijara" options={{ title: 'Ижара панели' }} />
       <Stack.Screen name="rent-register" options={{ title: 'Ижарага каттоо' }} />
+      <Stack.Screen name="scan" options={{ title: 'QR сканер' }} />
       <Stack.Screen name="product/[id]" options={{ title: 'Товар' }} />
       <Stack.Screen name="promos" options={{ title: 'Акциялар' }} />
       <Stack.Screen name="services" options={{ title: 'Оңдоо кызматтары' }} />

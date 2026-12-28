@@ -3,34 +3,25 @@ import { useMemo } from 'react';
 import { Image, Platform, StyleSheet, Text, View } from 'react-native';
 import { RentalBike } from '../../data/rentals';
 import { Equipment } from '../../lib/contentApi';
-import { formatPrice } from '../../lib/format';
 import { BIKE_IMAGE } from '../BikeRide';
 import { Button } from '../ui';
 
 // Ар бир ижара велосипединин QR коду (велосипедге жабыштырылат): «Jorgoarenda» брендинде,
-// ортосунда велосипед белгиси. Ичинде велосипеддин бардык маалыматы — камера интернетсиз окуйт.
+// ортосунда велосипед белгиси. Окуу — админ панелдеги «QR сканер» аркылуу гана.
 
 const DARK = '#0B3D1E'; // QR чекиттери — кочкул жашыл (камера жакшы окуйт)
 const GREEN = '#15803D';
 const LIME = '#8BC34A';
 
-export function bikeQrText(b: RentalBike, e?: Equipment): string {
-  const lines = [
-    'Jorgoarenda — электровелосипед ижарасы',
-    `Аталышы: ${b.name}`,
-    `ID: ${b.id}`,
-    `Абалы: ${b.available ? 'Бош' : 'Ижарада'}`,
-    b.priceWeek ? `Жумасына: ${formatPrice(b.priceWeek)}` : '',
-    b.priceMonth ? `Айына: ${formatPrice(b.priceMonth)}` : '',
-    b.deposit ? `Күрөө: ${formatPrice(b.deposit)}` : '',
-    e?.gpsNo ? `GPS: ${e.gpsNo}` : '',
-    e?.battery1No ? `1-батарея: ${e.battery1No}` : '',
-    e?.battery2No ? `2-батарея: ${e.battery2No}` : '',
-    ...(b.specs ?? []).map(([k, v]) => `${k}: ${v}`),
-    b.description ? `Сүрөттөмө: ${b.description.slice(0, 250)}` : '',
-  ];
-  return lines.filter(Boolean).join('\n').slice(0, 1000);
-}
+// QR ичинде велосипеддин коду гана — кадимки камера окуса маалымат чыкпайт.
+// Маалыматты админ панелдеги сканер гана көрсөтөт (базадан, админге гана).
+const QR_PREFIX = 'JORGOARENDA:BIKE:';
+export const bikeQrText = (b: RentalBike, _e?: Equipment): string => QR_PREFIX + b.id;
+export const parseBikeQr = (s: string): string | null => {
+  const t = s.trim();
+  if (t.toUpperCase().startsWith(QR_PREFIX)) return t.slice(QR_PREFIX.length).trim() || null;
+  return null;
+};
 
 // H деңгээли: 30% бузулса да окулат — ортосуна белги коюуга болот
 const matrix = (text: string) => {
@@ -125,7 +116,7 @@ body{margin:0;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;d
 <div class="top"><div class="brand">Jorgo<span>arenda</span></div><div class="tag">Электровелосипед ижарасы</div></div>
 <div class="qr">${svg}</div>
 <div class="name">${esc(b.name)}</div><div class="id">ID: ${esc(b.id)}</div>
-<div class="bot">📷 Камера менен скандаңыз</div>
+<div class="bot">Jorgo Eco Service · ижара</div>
 </div><script>window.onload=function(){setTimeout(function(){print()},400)}</script></body></html>`);
   w.document.close();
 }
@@ -147,10 +138,10 @@ export function BikeQRCard({ bike, equipment }: { bike: RentalBike; equipment?: 
         <Text style={styles.name}>{bike.name}</Text>
         <Text style={styles.id}>ID: {bike.id}</Text>
         <View style={styles.bot}>
-          <Text style={styles.botText}>📷 Камера менен скандаңыз</Text>
+          <Text style={styles.botText}>Jorgo Eco Service · ижара</Text>
         </View>
       </View>
-      <Text style={styles.hint}>Камера менен окутса, велосипеддин бардык маалыматы чыгат: баасы, күрөө, GPS, батареялар, мүнөздөмөлөр.</Text>
+      <Text style={styles.hint}>Бул QR'ди админ панелдеги «QR сканер» гана окуйт: баасы, күрөө, GPS, батареялар, ким ижарада. Кадимки камера окуса эч маалымат чыкпайт.</Text>
       {Platform.OS === 'web' && <Button title="Басып чыгаруу (наклейка)" icon="printer" onPress={() => printSticker(bike, text)} />}
     </View>
   );
