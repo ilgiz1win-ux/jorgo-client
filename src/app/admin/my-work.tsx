@@ -1,5 +1,5 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { MasterPayEdit } from '../../components/admin/MasterPayBox';
@@ -47,9 +47,12 @@ export default function MyWork() {
     }
     setBusy(false);
   }, [me]);
-  useEffect(() => {
-    load();
-  }, [load]);
+  // Барак ачылган сайын жаңыланат (ремонт жазып кайтканда да)
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load]),
+  );
 
   const act = async (fn: () => Promise<unknown>) => {
     setBusy(true);

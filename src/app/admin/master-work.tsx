@@ -1,5 +1,6 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useMemo, useState } from 'react';
 import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { MasterPayEdit, MasterPayView } from '../../components/admin/MasterPayBox';
 import { Button, Card, Chip } from '../../components/ui';
@@ -47,9 +48,12 @@ export default function MasterWork() {
     }
     setBusy(false);
   }, []);
-  useEffect(() => {
-    load();
-  }, [load]);
+  // Барак ачылган сайын жаңыланат (ремонт жазып кайтканда да)
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load]),
+  );
 
   const today = bishkekDay();
   const since = dayMinus(PERIODS.find((x) => x.id === period)!.days);
