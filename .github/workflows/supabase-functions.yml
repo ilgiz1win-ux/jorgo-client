@@ -1,4 +1,4 @@
-# Supabase Edge Functions'ту жайгаштыруу (азырынча: web-push).
+# Supabase Edge Functions'ту жайгаштыруу: web-push, rent-email.
 # Керек: GitHub → Settings → Secrets → Actions → SUPABASE_ACCESS_TOKEN
 #   (supabase.com/dashboard/account/tokens → Generate new token). Ачкыч ушул жерде гана сакталат.
 name: Supabase functions
@@ -9,6 +9,7 @@ on:
     branches: [main]
     paths:
       - 'supabase/functions/web-push/**'
+      - 'supabase/functions/rent-email/**'
 
 concurrency:
   group: supabase-functions
@@ -31,7 +32,11 @@ jobs:
           version: latest
       - name: Deploy web-push
         run: supabase functions deploy web-push --project-ref "$PROJECT_REF" --no-verify-jwt --yes
+      - name: Deploy rent-email
+        run: supabase functions deploy rent-email --project-ref "$PROJECT_REF" --no-verify-jwt --yes
       - name: Check (VAPID public key)
         run: |
           sleep 5
           curl -fsS "https://$PROJECT_REF.supabase.co/functions/v1/web-push" | sed -E 's/("publicKey":")(.{12}).*/\1\2…"}/'
+      - name: Check (rent-email Gmail secrets)
+        run: curl -fsS "https://$PROJECT_REF.supabase.co/functions/v1/rent-email"

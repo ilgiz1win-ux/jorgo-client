@@ -204,3 +204,76 @@ begin
 end $$;
 revoke all on function public.set_booking_status(uuid, text, text) from public, anon;
 grant execute on function public.set_booking_status(uuid, text, text) to authenticated;
+
+-- ─────────────────────────────────────────────────────────────
+-- 5) Ижарачыга Gmail аркылуу кат: ижара боюнча push билдирме кандай болсо, ошол эле текст почтага да кетет (акысыз).
+--    «rent-email» Edge Function'у жөнөтөт. Сырлар (GMAIL_USER, GMAIL_APP_PASSWORD) Supabase → Edge Functions → Secrets'те.
+--    Кимге: ижара алган кардар (Jorgo же өнөктөштүн велосипеди), Gmail/почта менен катталган болсо (телефон менен катталганга барбайт).
+--    Эскертүүлөр (баланс аз, карыз) почтага күнүнө бир гана жолу кетет.
+create extension if not exists pg_net;
+
+create table if not exists public.rent_email_config (
+  id           integer primary key default 1 check (id = 1),
+  enabled      boolean not null default true,
+  hook_secret  text not null default replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', ''),
+  function_url text not null default 'https://fnrexohuaephebnxcgrs.supabase.co/functions/v1/rent-email'
+);
+alter table public.rent_email_config enable row level security;
+revoke all on table public.rent_email_config from anon, authenticated;
+insert into public.rent_email_config (id) values (1) on conflict (id) do nothing;
+
+-- Кайталанбашы үчүн журнал
+create table if not exists public.rent_email_log (
+  dedupe     text primary key,
+  user_id    uuid,
+  created_at timestamptz not null default now()
+);
+alter table public.rent_email_log enable row level security;
+revoke all on table public.rent_email_log from anon, authenticated;
+
+create or replace function public.notifications_rent_email()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  c public.rent_email_config;
+  mail text;
+  key text;
+begin
+  if new.kind not in ('rent', 'payment', 'reminder') then return new; end if;
+  -- Ижара алган кардар гана
+  if not exists (select 1 from public.rental_requests where user_id = new.user_id and status in ('active', 'returned'))
+     and not (to_regclass('public.listing_bookings') is not null
+              and exists (select 1 from public.listing_bookings where user_id = new.user_id and status in ('taken', 'returned'))) then
+    return new;
+  end if;
+  select email into mail from auth.users where id = new.user_id;
+  if mail is null or mail like '%@phone.jorgo.app' or position('@' in mail) = 0 then return new; end if;
+  select * into c from public.rent_email_config where id = 1;
+  if c.id is null or not c.enabled then return new; end if;
+  key := case when new.kind = 'reminder' then 'rem-' || new.user_id || '-' || to_char(now() at time zone 'Asia/Bishkek', 'YYYY-MM-DD')
+              else 'n-' || new.id end;
+  insert into public.rent_email_log (dedupe, user_id) values (key, new.user_id) on conflict do nothing;
+  if not found then return new; end if;
+  begin
+    perform net.http_post(
+      url := c.function_url,
+      body := jsonb_build_object('to', mail, 'title', new.title, 'body', coalesce(new.body, '')),
+      headers := jsonb_build_object('Content-Type', 'application/json', 'x-hook-secret', c.hook_secret),
+      timeout_milliseconds := 15000
+    );
+  exception when others then
+    raise notice 'кат жөнөтүлгөн жок: %', sqlerrm;
+  end;
+  return new;
+end $$;
+revoke all on function public.notifications_rent_email() from public, anon, authenticated;
+
+drop trigger if exists notifications_rent_email on public.notifications;
+create trigger notifications_rent_email after insert on public.notifications
+  for each row execute function public.notifications_rent_email();
+
+-- Эски журналды тазалоо (30 күндөн эски)
+delete from public.rent_email_log where created_at < now() - interval '30 days';
