@@ -12,6 +12,9 @@ import { EMPTY_EQUIPMENT, Equipment, fetchEquipment } from '../../lib/contentApi
 import { formatPrice } from '../../lib/format';
 import { fetchRentRequests, RentRequest } from '../../lib/rentRequests';
 
+const day = (iso?: string) => (iso ? new Date(iso).toLocaleDateString('ru-RU') : undefined);
+const STATUS = { new: 'Өтүнмө', active: 'Ижарада', returned: 'Кайтарылды', rejected: 'Четке кагылды' } as const;
+
 // QR сканер (админ гана): велосипеддеги Jorgoarenda QR'ин окуйт да, бардык маалыматты базадан көрсөтөт
 export default function AdminScan() {
   const { rentals } = useContent();
@@ -20,6 +23,7 @@ export default function AdminScan() {
   const [bike, setBike] = useState<RentalBike | null>(null);
   const [eq, setEq] = useState<Equipment>(EMPTY_EQUIPMENT);
   const [rent, setRent] = useState<RentRequest | null>(null);
+  const [history, setHistory] = useState<RentRequest[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
   const last = useRef('');
 
@@ -34,7 +38,9 @@ export default function AdminScan() {
     setScanning(false);
     const [all, reqs] = await Promise.all([fetchEquipment().catch(() => ({}) as Record<string, Equipment>), fetchRentRequests().catch(() => [] as RentRequest[])]);
     setEq(all[b.id] ?? EMPTY_EQUIPMENT);
-    setRent(reqs.find((r) => r.bikeId === b.id && r.status === 'active') ?? null);
+    const mine = reqs.filter((r) => r.bikeId === b.id).sort((x, y) => (y.startedAt ?? y.createdAt).localeCompare(x.startedAt ?? x.createdAt));
+    setRent(mine.find((r) => r.status === 'active') ?? null);
+    setHistory(mine.filter((r) => r.status !== 'active'));
   };
 
   const onCode = (text: string) => {
@@ -52,6 +58,7 @@ export default function AdminScan() {
   const again = () => {
     setBike(null);
     setRent(null);
+    setHistory([]);
     setScanning(true);
   };
 
@@ -107,11 +114,64 @@ export default function AdminScan() {
               <Text style={styles.h}>Азыр ижарада</Text>
               {row('Кардар', rent.name)}
               {row('Телефон', rent.phone)}
-              {row('Башталган', rent.startedAt ? new Date(rent.startedAt).toLocaleDateString('ru-RU') : null)}
-              {row('Төлөнгөн күнгө чейин', rent.paidUntil)}
-              <Button title="Келишимди ачуу" icon="file-document" variant="outline" onPress={() => router.push({ pathname: '/admin/contract/[id]', params: { id: rent.id } })} />
+              {row('Паспорт', rent.passport)}
+              {row('Келишим №', rent.contractNo)}
+              {row('Башталган', day(rent.startedAt))}
+              {row('Төлөнгөн күнгө чейин', day(rent.paidUntil))}
+              {row('Күнүнө', rent.dailyPrice ? formatPrice(rent.dailyPrice) : null)}
+              {row('Батарея (келишимде)', rent.batteryNo, true)}
+              {row('Күрөө', rent.deposit ? formatPrice(rent.deposit) : null)}
+              {row('Күрөөгө калтырган', rent.collateral)}
+              {row('Комплект', rent.kit?.length ? rent.kit.join(', ') : null)}
+              {row('Бергендеги абалы', rent.handoverDefects === 'scratches' ? 'Чийиктер бар' : rent.handoverDefects === 'none' ? 'Кемчилиги жок' : null)}
+              {row('Эскертүү', rent.handoverNote)}
+              {row('Берген кызматкер', rent.staffName)}
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <Button title="Келишим" icon="file-document" variant="outline" style={{ flex: 1 }} onPress={() => router.push({ pathname: '/admin/contract/[id]', params: { id: rent.id } })} />
+                {!!rent.userId && <Button title="Кардар" icon="account" variant="outline" style={{ flex: 1 }} onPress={() => router.push({ pathname: '/admin/customer/[id]', params: { id: rent.userId! } })} />}
+              </View>
             </Card>
           )}
+
+          <Card style={{ gap: 10 }}>
+            <Text style={styles.h}>Ижара тарыхы ({history.length})</Text>
+            {history.length === 0 && <Text style={styles.hint}>Бул велосипед мурун ижарага берилген эмес</Text>}
+            {history.map((r) => {
+              const dmg = (r.dmgElectronics ?? 0) + (r.dmgMechanics ?? 0) + (r.dmgLost ?? 0);
+              return (
+                <View key={r.id} style={styles.hist}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+                    <Text style={{ fontWeight: '800', color: colors.text, flex: 1 }}>{r.name || 'Кардар'}</Text>
+                    <Text style={[styles.badge, r.status === 'returned' ? styles.free : styles.gray]}>{STATUS[r.status]}</Text>
+                  </View>
+                  <Text style={styles.small}>
+                    {[r.phone, r.contractNo ? `Келишим №${r.contractNo}` : '', r.startedAt ? `${day(r.startedAt)} → ${day(r.returnedAt) ?? '…'}` : `Өтүнмө: ${day(r.createdAt)}`].filter(Boolean).join(' · ')}
+                  </Text>
+                  {r.status === 'returned' && (
+                    <Text style={[styles.small, dmg > 0 && { color: colors.danger, fontWeight: '700' }]}>
+                      {dmg > 0
+                        ? `Зыян: ${formatPrice(r.damageCharged ?? dmg)} (электр. ${r.dmgElectronics ?? 0}, механ. ${r.dmgMechanics ?? 0}, жоготуу ${r.dmgLost ?? 0})`
+                        : 'Кайтарганда зыян жок'}
+                      {r.batterySwapped ? ' · батарея алмашкан' : ''}
+                    </Text>
+                  )}
+                  {!!r.returnNote && <Text style={styles.small}>📝 {r.returnNote}</Text>}
+                  <View style={{ flexDirection: 'row', gap: 14 }}>
+                    {!!r.contractNo && (
+                      <Text style={styles.link} onPress={() => router.push({ pathname: '/admin/contract/[id]', params: { id: r.id } })}>
+                        Келишим
+                      </Text>
+                    )}
+                    {!!r.userId && (
+                      <Text style={styles.link} onPress={() => router.push({ pathname: '/admin/customer/[id]', params: { id: r.userId! } })}>
+                        Кардардын профили
+                      </Text>
+                    )}
+                  </View>
+                </View>
+              );
+            })}
+          </Card>
 
           <Button title="Кийинки велосипедди скандоо" icon="qrcode-scan" onPress={again} />
         </>
@@ -129,6 +189,10 @@ const styles = StyleSheet.create({
   badge: { alignSelf: 'flex-start', fontSize: 12, fontWeight: '800', paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999, overflow: 'hidden' },
   free: { backgroundColor: colors.primarySoft, color: colors.primary },
   busy: { backgroundColor: '#FEF3C7', color: '#92400E' },
+  gray: { backgroundColor: '#F1F5F9', color: '#475569' },
+  hist: { gap: 4, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 },
+  small: { fontSize: 13, color: colors.muted, lineHeight: 18 },
+  link: { color: colors.primary, fontWeight: '700', fontSize: 13 },
   kv: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 8 },
   k: { color: colors.muted, fontSize: 14 },
   v: { color: colors.text, fontSize: 14, fontWeight: '700', flexShrink: 1, textAlign: 'right' },
