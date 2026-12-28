@@ -315,10 +315,22 @@ function Panel() {
           me={gm}
           embedded
           actions={
+            <>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <Pressable onPress={() => router.push('/master-scan')} style={[styles.action, { flex: 1, backgroundColor: colors.primary, borderColor: colors.primary, flexDirection: 'row', gap: 6, justifyContent: 'center' }]} accessibilityRole="button">
+                <MaterialCommunityIcons name="qrcode-scan" size={18} color="#fff" />
+                <Text style={{ color: '#fff', fontWeight: '800' }}>QR · ремонт жазуу</Text>
+              </Pressable>
+              <Pressable onPress={() => router.push('/master-repairs')} style={[styles.action, { flex: 1, borderColor: colors.primary, flexDirection: 'row', gap: 6, justifyContent: 'center' }]} accessibilityRole="button">
+                <MaterialCommunityIcons name="wrench-cog" size={18} color={colors.primary} />
+                <Text style={{ color: colors.primary, fontWeight: '800' }}>Ремонттарым</Text>
+              </Pressable>
+            </View>
             <Pressable onPress={() => router.push('/account')} style={[styles.action, { borderColor: colors.primary, flexDirection: 'row', gap: 6, justifyContent: 'center' }]} accessibilityRole="button">
               <MaterialCommunityIcons name="account-circle" size={18} color={colors.primary} />
               <Text style={{ color: colors.primary, fontWeight: '800' }}>Аккаунт · чыгуу</Text>
             </Pressable>
+            </>
           }
         />
       )}

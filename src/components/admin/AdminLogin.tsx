@@ -104,9 +104,7 @@ export function AdminLogin() {
         <Button title={busy ? 'Кирүүдө…' : 'Кирүү'} icon="login" onPress={submit} disabled={busy || !password} />
           </>
         )}
-        <Pressable onPress={switchMode} hitSlop={6} accessibilityRole="button">
-          <Text style={styles.link}>{byCode ? '← Админ: email жана сырсөз менен кирүү' : '👨‍🔧 Мастерсизби? Gmail коду менен кириңиз'}</Text>
-        </Pressable>
+        <Text style={styles.note}>👨‍🔧 Мастерлер: Jorgo колдонмосунан «Аккаунт» → «Мастер панели» аркылуу өз Gmail'и менен кирет.</Text>
         {!isRemote && (
           <Text style={styles.note}>
             Демо режим: сервер туташа элек, өзгөртүүлөр ушул түзмөктө гана сакталат. Демо PIN: 1234
