@@ -27,7 +27,7 @@ const sinceOf = (p: PeriodId) => {
 };
 
 export default function BikeRepairs() {
-  const { role, branch: myBranch } = useAdminAuth();
+  const { role, branch: myBranch, master: me } = useAdminAuth();
   const { branches } = useContent();
   const [period, setPeriod] = useState<PeriodId>('month');
   const [branch, setBranch] = useState(role === 'branch' ? myBranch : '');
@@ -50,7 +50,8 @@ export default function BikeRepairs() {
     load();
   }, [load]);
 
-  const shown = useMemo(() => list.filter((r) => !branch || r.branch === branch), [list, branch]);
+  // Мастер өз ремонтторун гана көрөт (серверде да ушундай)
+  const shown = useMemo(() => list.filter((r) => (!branch || r.branch === branch) && (!me || r.master === me.name)), [list, branch, me]);
   const sum = useMemo(() => {
     const s = { total: 0, renter: 0, owner: 0, paid: 0, debt: 0, parts: 0, services: 0 };
     const byMaster = new Map<string, { n: number; total: number }>();
