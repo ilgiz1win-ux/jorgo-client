@@ -11,7 +11,7 @@ const LOGO = require('../../../assets/brand/logo.png');
 // Ноутбукта: сол жакта дайыма көрүнүп турган меню (телефондо жок — плиткалар колдонулат)
 export function AdminSidebar() {
   const path = usePathname();
-  const { logout, email, role } = useAdminAuth();
+  const { logout, email, role, branch } = useAdminAuth();
   const { unread, chatUnread, newRepairs } = useAdminBadges();
   const badge = (href: Tile['href']) => (href === '/admin/chats' ? chatUnread : href === '/admin/repairs' ? newRepairs : href === '/admin/notifications' ? unread : 0);
   const isHome = path === '/admin' || path === '/admin/' || path === '/';
@@ -54,14 +54,22 @@ export function AdminSidebar() {
         <Image source={LOGO} style={{ width: 120, height: 48 }} resizeMode="contain" />
       </View>
       <ScrollView contentContainerStyle={{ paddingBottom: 16 }}>
-        {role !== 'rent' && (
+        {role === 'branch' && (
+          <>
+            <Text style={styles.group}>{branch ? `ТОЧКА · ${branch.toUpperCase()}` : 'ТОЧКА'}</Text>
+            {item('/admin/scan', 'QR сканер · ремонт', 'qrcode-scan', '#0B3D1E')}
+            {item('/admin/bike-repairs', 'Ремонт эсеби', 'wrench-cog', '#9A3412')}
+            {item('/admin/notifications', 'Билдирмелер', 'bell-ring', '#D97706')}
+          </>
+        )}
+        {role !== 'rent' && role !== 'branch' && (
           <>
             <Text style={styles.group}>ДҮКӨН ПАНЕЛИ</Text>
             {item('/admin', 'Башкы бет · статистика', 'view-dashboard', '#16A34A')}
             {forRole(role, SECTIONS).map((t) => item(t.href, t.title, t.icon, t.color, badge(t.href)))}
           </>
         )}
-        {role !== 'shop' && (
+        {role !== 'shop' && role !== 'branch' && (
           <>
             <Text style={styles.group}>ИЖАРА ПАНЕЛИ</Text>
             {item('/admin/ijara', 'Ижара · башкы бет', 'bicycle-electric', '#0F766E')}

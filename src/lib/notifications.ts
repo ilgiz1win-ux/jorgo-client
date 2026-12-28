@@ -105,9 +105,9 @@ export function daysLeft(paidUntil?: string): number | null {
 export const fmtDay = (iso?: string) => (iso ? iso.slice(0, 10).split('-').reverse().join('.') : '—');
 
 // Админдер
-export type AdminRoleT = 'all' | 'rent' | 'shop';
-export type AdminUser = { userId: string; login: string; role: AdminRoleT };
-export const ROLE_LABEL: Record<AdminRoleT, string> = { all: 'Башкы админ (баары)', rent: 'Ижара админи', shop: 'Дүкөн админи' };
+export type AdminRoleT = 'all' | 'rent' | 'shop' | 'branch';
+export type AdminUser = { userId: string; login: string; role: AdminRoleT; branch?: string };
+export const ROLE_LABEL: Record<AdminRoleT, string> = { all: 'Башкы админ (баары)', rent: 'Ижара админи', shop: 'Дүкөн админи', branch: 'Точка (ремонт, QR)' };
 export const loginLabel = (email: string) => {
   const m = email.match(/^(996)(\d{3})(\d{3})(\d{3})@phone\.jorgo\.app$/);
   return m ? `+${m[1]} ${m[2]} ${m[3]} ${m[4]}` : email;
@@ -117,23 +117,24 @@ export async function listAdmins(): Promise<AdminUser[]> {
   if (!supabase) return [{ userId: 'local', login: 'Демо админ (PIN)', role: 'all' }];
   const { data, error } = await supabase.rpc('admin_list');
   if (error) throw error;
-  return (data as { user_id: string; login: string; role?: string }[]).map((r) => ({
+  return (data as { user_id: string; login: string; role?: string; branch?: string }[]).map((r) => ({
     userId: r.user_id,
     login: loginLabel(r.login),
-    role: r.role === 'rent' || r.role === 'shop' ? r.role : 'all',
+    role: r.role === 'rent' || r.role === 'shop' || r.role === 'branch' ? r.role : 'all',
+    branch: r.branch ?? '',
   }));
 }
 
-export async function addAdmin(login: string, role: AdminRoleT = 'all'): Promise<boolean> {
+export async function addAdmin(login: string, role: AdminRoleT = 'all', branch = ''): Promise<boolean> {
   if (!supabase) return false;
-  const { data, error } = await supabase.rpc('admin_add', { p_login: login.trim(), p_role: role });
+  const { data, error } = await supabase.rpc('admin_add', role === 'branch' ? { p_login: login.trim(), p_role: role, p_branch: branch } : { p_login: login.trim(), p_role: role });
   if (error) throw error;
   return data === true;
 }
 
-export async function setAdminRole(userId: string, role: AdminRoleT): Promise<void> {
+export async function setAdminRole(userId: string, role: AdminRoleT, branch = ''): Promise<void> {
   if (!supabase) return;
-  const { error } = await supabase.rpc('admin_set_role', { p_user: userId, p_role: role });
+  const { error } = await supabase.rpc('admin_set_role', { p_user: userId, p_role: role, p_branch: branch });
   if (error) throw error;
 }
 

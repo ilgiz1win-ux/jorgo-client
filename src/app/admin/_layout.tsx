@@ -4,7 +4,7 @@ import { ActivityIndicator, View } from 'react-native';
 import { AdminLogin } from '../../components/admin/AdminLogin';
 import { AdminSidebar } from '../../components/admin/AdminSidebar';
 import { useWide } from '../../components/admin/useWide';
-import { canOpen } from '../../components/admin/sections';
+import { canOpen, homeOf } from '../../components/admin/sections';
 import { adminColors, colors } from '../../config/theme';
 import { AdminAuthProvider, useAdminAuth } from '../../context/AdminAuthContext';
 
@@ -22,8 +22,8 @@ function Gate() {
   if (!authed) return <AdminLogin />;
   // Ижара админи — ижара панелине, дүкөн админи — дүкөн панелине гана
   const isHome = path === '/admin' || path === '/admin/' || path === '/';
-  if (role === 'rent' && isHome) return <Redirect href="/admin/ijara" />;
-  if (!isHome && !canOpen(role, path)) return <Redirect href={role === 'rent' ? '/admin/ijara' : '/admin'} />;
+  if ((role === 'rent' || role === 'branch') && isHome) return <Redirect href={homeOf(role)} />;
+  if (!isHome && !canOpen(role, path)) return <Redirect href={homeOf(role)} />;
   const stack = (
     <Stack
       screenOptions={{
@@ -38,6 +38,7 @@ function Gate() {
       <Stack.Screen name="ijara" options={{ title: 'Ижара панели' }} />
       <Stack.Screen name="rent-register" options={{ title: 'Ижарага каттоо' }} />
       <Stack.Screen name="scan" options={{ title: 'QR сканер' }} />
+      <Stack.Screen name="bike-repairs" options={{ title: 'Ремонт эсеби' }} />
       <Stack.Screen name="product/[id]" options={{ title: 'Товар' }} />
       <Stack.Screen name="promos" options={{ title: 'Акциялар' }} />
       <Stack.Screen name="services" options={{ title: 'Оңдоо кызматтары' }} />

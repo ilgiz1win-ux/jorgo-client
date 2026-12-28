@@ -2,11 +2,13 @@
 --   all  — башкы админ: экөөнү тең көрөт, админдерди башкарат (мурунку админдердин баары ушул)
 --   rent — ижара админи: ижара панели гана, ижарага тиешелүү билдирмелер гана
 --   shop — дүкөн админи: дүкөн панели гана (заказ, оңдоо, мастер ж.б.), дүкөнгө тиешелүү билдирмелер гана
+--   branch — точканын телефону: QR сканер жана ижара велосипеддерин ремонттоо гана (өз точкасы)
 -- Supabase → SQL Editor → ушул файлды толук коюп, Run басыңыз. Кайра иштетсе зыяны жок.
 
 alter table public.admins add column if not exists role text not null default 'all';
 alter table public.admins drop constraint if exists admins_role_check;
-alter table public.admins add constraint admins_role_check check (role in ('all', 'rent', 'shop'));
+alter table public.admins add constraint admins_role_check check (role in ('all', 'rent', 'shop', 'branch'));
+alter table public.admins add column if not exists branch text not null default '';
 
 -- Кирген админдин ролу (админ эмес болсо — null)
 create or replace function public.my_admin_role()
@@ -51,7 +53,7 @@ set search_path = public
 as $$
   insert into public.notifications (user_id, title, body, kind, link, dedupe)
   select a.user_id, left(p_title, 120), left(coalesce(p_body, ''), 500), 'admin', p_link, p_dedupe from public.admins a
-  where a.role = 'all' or public.admin_scope_of(p_title, p_link) in ('both', a.role)
+  where a.role = 'all' or (a.role <> 'branch' and public.admin_scope_of(p_title, p_link) in ('both', a.role))
   on conflict do nothing;
 $$;
 revoke all on function public.notify_admins(text, text, text, text) from public, anon, authenticated;
@@ -59,7 +61,7 @@ revoke all on function public.notify_admins(text, text, text, text) from public,
 -- Админдер тизмеси ролу менен
 drop function if exists public.admin_list();
 create or replace function public.admin_list()
-returns table (user_id uuid, login text, created_at timestamptz, role text)
+returns table (user_id uuid, login text, created_at timestamptz, role text, branch text)
 language plpgsql
 security definer
 set search_path = public
@@ -67,15 +69,15 @@ as $$
 begin
   if not public.is_admin() then raise exception 'admin only'; end if;
   return query
-    select a.user_id, coalesce(u.email, '')::text, a.created_at, a.role
+    select a.user_id, coalesce(u.email, '')::text, a.created_at, a.role, a.branch
     from public.admins a join auth.users u on u.id = a.user_id
     order by a.created_at;
 end $$;
 revoke all on function public.admin_list() from public, anon;
 grant execute on function public.admin_list() to authenticated;
 
--- Админ кошуу ролу менен (башкы админ гана)
-create or replace function public.admin_add(p_login text, p_role text)
+-- Админ кошуу ролу менен (башкы админ гана). Точка болсо — кайсы точка экени да.
+create or replace function public.admin_add(p_login text, p_role text, p_branch text)
 returns boolean
 language plpgsql
 security definer
@@ -86,7 +88,8 @@ declare
   uid uuid;
 begin
   if not public.is_main_admin() then raise exception 'main admin only'; end if;
-  if p_role not in ('all', 'rent', 'shop') then raise exception 'bad role'; end if;
+  if p_role not in ('all', 'rent', 'shop', 'branch') then raise exception 'bad role'; end if;
+  if p_role = 'branch' and coalesce(trim(p_branch), '') = '' then raise exception 'branch required'; end if;
   if position('@' in p_login) > 0 then
     select id into uid from auth.users where lower(email) = lower(trim(p_login));
   else
@@ -95,11 +98,32 @@ begin
     select id into uid from auth.users where email = digits || '@phone.jorgo.app';
   end if;
   if uid is null then return false; end if;
-  insert into public.admins (user_id, role) values (uid, p_role) on conflict (user_id) do update set role = excluded.role;
+  insert into public.admins (user_id, role, branch) values (uid, p_role, case when p_role = 'branch' then left(trim(p_branch), 80) else '' end)
+  on conflict (user_id) do update set role = excluded.role, branch = excluded.branch;
   return true;
 end $$;
+revoke all on function public.admin_add(text, text, text) from public, anon;
+grant execute on function public.admin_add(text, text, text) to authenticated;
+
+create or replace function public.admin_add(p_login text, p_role text)
+returns boolean
+language sql
+security definer
+set search_path = public
+as $$ select public.admin_add(p_login, p_role, ''); $$;
 revoke all on function public.admin_add(text, text) from public, anon;
 grant execute on function public.admin_add(text, text) to authenticated;
+
+-- Кирген админдин точкасы (точка ролу болсо)
+create or replace function public.my_admin_branch()
+returns text
+language sql
+stable
+security definer
+set search_path = public
+as $$ select branch from public.admins where user_id = auth.uid(); $$;
+revoke all on function public.my_admin_branch() from public;
+grant execute on function public.my_admin_branch() to authenticated;
 
 -- Эски бир аргументтүү версия (эски колдонмолор үчүн) — толук админ кошот, башкы админ гана
 create or replace function public.admin_add(p_login text)
@@ -111,7 +135,8 @@ as $$ select public.admin_add(p_login, 'all'); $$;
 revoke all on function public.admin_add(text) from public, anon;
 grant execute on function public.admin_add(text) to authenticated;
 
-create or replace function public.admin_set_role(p_user uuid, p_role text)
+drop function if exists public.admin_set_role(uuid, text);
+create or replace function public.admin_set_role(p_user uuid, p_role text, p_branch text default '')
 returns void
 language plpgsql
 security definer
@@ -119,12 +144,13 @@ set search_path = public
 as $$
 begin
   if not public.is_main_admin() then raise exception 'main admin only'; end if;
-  if p_role not in ('all', 'rent', 'shop') then raise exception 'bad role'; end if;
+  if p_role not in ('all', 'rent', 'shop', 'branch') then raise exception 'bad role'; end if;
+  if p_role = 'branch' and coalesce(trim(p_branch), '') = '' then raise exception 'branch required'; end if;
   if p_user = auth.uid() and p_role <> 'all' then raise exception 'cannot demote yourself'; end if;
-  update public.admins set role = p_role where user_id = p_user;
+  update public.admins set role = p_role, branch = case when p_role = 'branch' then left(trim(p_branch), 80) else '' end where user_id = p_user;
 end $$;
-revoke all on function public.admin_set_role(uuid, text) from public, anon;
-grant execute on function public.admin_set_role(uuid, text) to authenticated;
+revoke all on function public.admin_set_role(uuid, text, text) from public, anon;
+grant execute on function public.admin_set_role(uuid, text, text) to authenticated;
 
 create or replace function public.admin_remove(p_user uuid)
 returns void
@@ -304,3 +330,109 @@ begin
 end $$;
 revoke all on function public.admin_rent_return_full(uuid, integer, integer, integer, boolean, text, jsonb) from public, anon;
 grant execute on function public.admin_rent_return_full(uuid, integer, integer, integer, boolean, text, jsonb) to authenticated;
+
+-- ─────────────────────────────────────────────────────────────
+-- Ижара велосипеддерин точкада ремонттоо (QR скандап): запчасть, кызмат, мастер, ким төлөйт — өзүнчө эсеп жана тарых
+alter table public.wallet_tx drop constraint if exists wallet_tx_kind_check;
+alter table public.wallet_tx add constraint wallet_tx_kind_check check (kind in ('topup', 'outcall', 'refund', 'adjust', 'rent', 'damage', 'listing', 'repair'));
+
+create table if not exists public.bike_repairs (
+  id          uuid primary key default gen_random_uuid(),
+  created_at  timestamptz not null default now(),
+  bike_id     text not null,
+  bike_name   text not null default '',
+  branch      text not null default '',
+  master      text not null default '',
+  parts       jsonb not null default '[]'::jsonb,   -- [{name, price, qty}]
+  services    jsonb not null default '[]'::jsonb,   -- [{name, price}]
+  total       integer not null default 0,
+  payer       text not null check (payer in ('renter', 'owner')),
+  rental_id   uuid,
+  user_id     uuid,
+  renter_name text not null default '',
+  paid_now    integer not null default 0,
+  paid_method text not null default '',
+  debt_added  integer not null default 0,
+  note        text not null default '',
+  created_by  uuid,
+  staff       text not null default ''
+);
+create index if not exists bike_repairs_bike on public.bike_repairs (bike_id, created_at desc);
+create index if not exists bike_repairs_created on public.bike_repairs (created_at desc);
+alter table public.bike_repairs enable row level security;
+drop policy if exists "bike_repairs read" on public.bike_repairs;
+-- Башкы жана ижара админдери баарын, точка — өз точкасынын ремонтторун гана көрөт
+create policy "bike_repairs read" on public.bike_repairs for select to authenticated using (
+  exists (select 1 from public.admins a where a.user_id = auth.uid()
+    and (a.role in ('all', 'rent') or (a.role = 'branch' and a.branch = bike_repairs.branch))));
+
+create or replace function public.admin_bike_repair_add(p jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  me public.admins;
+  br text;
+  parts jsonb := '[]'::jsonb;
+  servs jsonb := '[]'::jsonb;
+  tot integer := 0;
+  payer text := coalesce(p->>'payer', '');
+  r public.rental_requests;
+  paid integer := greatest(coalesce((p->>'paid_now')::integer, 0), 0);
+  method text := coalesce(p->>'paid_method', '');
+  debt integer := 0;
+  rid uuid;
+  bname text := left(coalesce(p->>'bike_name', ''), 80);
+begin
+  select * into me from public.admins where user_id = auth.uid();
+  if me.user_id is null or me.role not in ('all', 'rent', 'branch') then raise exception 'repair admin only'; end if;
+  br := case when me.role = 'branch' then me.branch else left(trim(coalesce(p->>'branch', '')), 80) end;
+  if br = '' then raise exception 'branch required'; end if;
+  if coalesce(trim(p->>'master'), '') = '' then raise exception 'master required'; end if;
+  if payer not in ('renter', 'owner') then raise exception 'payer required'; end if;
+
+  -- Саптарды тазалап, сумманы серверде эсептейбиз
+  select coalesce(jsonb_agg(jsonb_build_object('name', left(trim(x->>'name'), 80), 'price', greatest(coalesce((x->>'price')::integer, 0), 0),
+           'qty', greatest(coalesce((x->>'qty')::integer, 1), 1))), '[]'::jsonb)
+    into parts from jsonb_array_elements(coalesce(p->'parts', '[]'::jsonb)) x where coalesce(trim(x->>'name'), '') <> '';
+  select coalesce(jsonb_agg(jsonb_build_object('name', left(trim(x->>'name'), 80), 'price', greatest(coalesce((x->>'price')::integer, 0), 0))), '[]'::jsonb)
+    into servs from jsonb_array_elements(coalesce(p->'services', '[]'::jsonb)) x where coalesce(trim(x->>'name'), '') <> '';
+  if jsonb_array_length(parts) + jsonb_array_length(servs) = 0 then raise exception 'empty repair'; end if;
+  select coalesce(sum((x->>'price')::integer * (x->>'qty')::integer), 0) into tot from jsonb_array_elements(parts) x;
+  tot := tot + coalesce((select sum((x->>'price')::integer) from jsonb_array_elements(servs) x), 0);
+
+  if payer = 'renter' then
+    select * into r from public.rental_requests where bike_id = p->>'bike_id' and status = 'active' order by started_at desc nulls last limit 1;
+    if r.id is null then raise exception 'no active renter'; end if;
+    if paid > tot then paid := tot; end if;
+    if paid > 0 and method not in ('cash', 'mbank', 'odengi', 'bank') then raise exception 'paid method required'; end if;
+    debt := tot - paid;
+    if debt > 0 and r.user_id is null then raise exception 'renter has no account'; end if;
+    if r.user_id is not null and tot > 0 then
+      insert into public.wallet_tx (user_id, amount, kind, rental_id, note)
+      values (r.user_id, -tot, 'repair', r.id, left('Ремонт: ' || coalesce(nullif(bname, ''), r.bike_name) || ' · ' || br, 200));
+      if paid > 0 then
+        insert into public.wallet_tx (user_id, amount, kind, rental_id, note)
+        values (r.user_id, paid, 'topup', r.id, left('Ремонт төлөндү · ' || br, 200));
+      end if;
+      perform public.notify_user(r.user_id, 'Ремонт · ' || coalesce(nullif(bname, ''), r.bike_name),
+        concat_ws(' · ', tot || ' сом', case when paid > 0 then 'төлөндү: ' || paid || ' сом' end,
+          case when debt > 0 then 'карыз: ' || debt || ' сом' end, 'балансыңыз: ' || public.wallet_balance_of(r.user_id) || ' сом'), 'rent');
+    end if;
+  else
+    paid := 0; method := '';
+  end if;
+
+  insert into public.bike_repairs (bike_id, bike_name, branch, master, parts, services, total, payer, rental_id, user_id, renter_name,
+    paid_now, paid_method, debt_added, note, created_by, staff)
+  values (p->>'bike_id', bname, br, left(trim(p->>'master'), 80), parts, servs, tot, payer, r.id, r.user_id, coalesce(r.name, ''),
+    paid, case when paid > 0 then method else '' end, debt, left(coalesce(p->>'note', ''), 500), auth.uid(),
+    coalesce((select email from auth.users where id = auth.uid()), ''))
+  returning id into rid;
+  return jsonb_build_object('id', rid, 'total', tot, 'paid', paid, 'debt', debt,
+    'balance', case when r.user_id is not null then public.wallet_balance_of(r.user_id) end);
+end $$;
+revoke all on function public.admin_bike_repair_add(jsonb) from public, anon;
+grant execute on function public.admin_bike_repair_add(jsonb) to authenticated;

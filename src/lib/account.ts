@@ -346,13 +346,20 @@ export async function setVerified(id: string, verified: boolean): Promise<void> 
 }
 
 // Админдин ролу: all — баары, rent — ижара панели гана, shop — дүкөн панели гана
-export type AdminRole = 'all' | 'rent' | 'shop';
+export type AdminRole = 'all' | 'rent' | 'shop' | 'branch';
 export async function fetchAdminRole(): Promise<AdminRole> {
   if (!supabase) return 'all';
   const { data, error } = await supabase.rpc('my_admin_role');
   // 044_admin_roles.sql иштетиле элек болсо — мурдагыдай толук админ
-  if (error || (data !== 'rent' && data !== 'shop')) return 'all';
+  if (error || (data !== 'rent' && data !== 'shop' && data !== 'branch')) return 'all';
   return data;
+}
+
+// Точка ролундагы админдин точкасы (башкаларда — бош)
+export async function fetchAdminBranch(): Promise<string> {
+  if (!supabase) return '';
+  const { data, error } = await supabase.rpc('my_admin_branch');
+  return error ? '' : String(data ?? '');
 }
 
 export async function checkIsAdmin(): Promise<boolean> {

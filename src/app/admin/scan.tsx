@@ -4,11 +4,14 @@ import { useEffect, useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { parseQr } from '../../components/admin/BikeQR';
 import { QRScanner } from '../../components/admin/QRScanner';
+import { BikeRepairForm, BikeRepairView } from '../../components/admin/BikeRepairForm';
 import { RentReturnForm, ReturnReportView } from '../../components/admin/RentReturnForm';
 import { Button, Card, Field } from '../../components/ui';
 import { colors, radius } from '../../config/theme';
+import { useAdminAuth } from '../../context/AdminAuthContext';
 import { useContent } from '../../context/ContentContext';
 import { RENT_MIN_DAYS, RentalBike } from '../../data/rentals';
+import { BikeRepair, fetchBikeRepairs, RepairResult } from '../../lib/bikeRepairs';
 import { EMPTY_EQUIPMENT, Equipment, fetchEquipment } from '../../lib/contentApi';
 import { formatPrice } from '../../lib/format';
 import { fetchRentRequests, RentRequest, ReturnResult } from '../../lib/rentRequests';
@@ -23,6 +26,11 @@ const STATUS = { new: 'Өтүнмө', active: 'Ижарада', returned: 'Ка�
 // QR сканер (админ гана): велосипеддеги Jorgoarenda QR'ин окуйт да, бардык маалыматты базадан көрсөтөт
 export default function AdminScan() {
   const { rentals, saveRental } = useContent();
+  // Точканын телефону: велосипед, кардар (кыскача) жана ремонт гана
+  const isBranch = useAdminAuth().role === 'branch';
+  const [repairs, setRepairs] = useState<BikeRepair[]>([]);
+  const [repairing, setRepairing] = useState(false);
+  const [repairDone, setRepairDone] = useState<RepairResult | null>(null);
   const [scanning, setScanning] = useState(true);
   const [manual, setManual] = useState('');
   const [bike, setBike] = useState<RentalBike | null>(null);
@@ -46,6 +54,7 @@ export default function AdminScan() {
     setMsg(null);
     setBat(null);
     setDone(null);
+    setRepairDone(null);
     setBike(b);
     setScanning(false);
     const [all, reqs] = await Promise.all([fetchEquipment().catch(() => ({}) as Record<string, Equipment>), fetchRentRequests().catch(() => [] as RentRequest[])]);
@@ -55,7 +64,9 @@ export default function AdminScan() {
     setRent(act);
     setHistory(mine.filter((r) => r.status !== 'active'));
     setReturning(false);
+    setRepairing(false);
     setBalance(null);
+    fetchBikeRepairs({ bikeId: b.id }).then(setRepairs).catch(() => setRepairs([]));
     if (act?.userId) balanceOf(act.userId).then(setBalance).catch(() => setBalance(null));
   };
 
@@ -171,7 +182,62 @@ export default function AdminScan() {
             </Card>
           )}
 
-          {rent && (() => {
+          {repairDone && (
+            <Card style={{ gap: 4, backgroundColor: colors.primarySoft }}>
+              <Text style={[styles.h, { color: colors.primary }]}>✅ Ремонт сакталды: {fmtSom(repairDone.total)}</Text>
+              {(repairDone.paid > 0 || repairDone.debt > 0) && (
+                <Text style={styles.small}>
+                  Кардар төлөдү: {fmtSom(repairDone.paid)}
+                  {repairDone.debt > 0 ? ` · Карызга жазылды: ${fmtSom(repairDone.debt)}` : ''}
+                </Text>
+              )}
+              {repairDone.balance != null && (
+                <Text style={{ fontWeight: '900', color: repairDone.balance < 0 ? colors.danger : colors.success }}>Кардардын балансы: {fmtSom(repairDone.balance)}</Text>
+              )}
+            </Card>
+          )}
+
+          {isBranch && rent && (
+            <Card style={{ gap: 8 }}>
+              <Text style={styles.h}>Азыр ижарада</Text>
+              {row('Кардар', rent.name)}
+              {row('Телефон', rent.phone)}
+              {row('Балансы', balance == null ? (rent.userId ? '…' : 'аккаунтсуз') : fmtSom(balance), balance != null && balance < 0)}
+            </Card>
+          )}
+
+          <Card style={{ gap: 10, borderWidth: repairing ? 2 : 0, borderColor: '#9A3412' }}>
+            {!repairing ? (
+              <>
+                <Text style={styles.h}>🔧 Ремонт ({repairs.length})</Text>
+                <Button
+                  title="Ремонт жазуу"
+                  icon="wrench"
+                  onPress={() => {
+                    setRepairDone(null);
+                    setRepairing(true);
+                  }}
+                />
+                {repairs.length === 0 && <Text style={styles.hint}>Бул велосипед мурун ремонттолгон эмес</Text>}
+                {repairs.map((x) => (
+                  <BikeRepairView key={x.id} r={x} />
+                ))}
+              </>
+            ) : (
+              <BikeRepairForm
+                bike={bike}
+                rent={rent}
+                balance={balance}
+                onCancel={() => setRepairing(false)}
+                onDone={async (res) => {
+                  await open(bike.id, bike);
+                  setRepairDone(res);
+                }}
+              />
+            )}
+          </Card>
+
+          {!isBranch && rent && (() => {
             const days = daysSince(rent.startedAt);
             const daily = rent.dailyPrice ?? 0;
             const charged = rent.chargedDays ?? 0;
@@ -221,7 +287,7 @@ export default function AdminScan() {
             );
           })()}
 
-          {rent && (
+          {!isBranch && rent && (
             <Card style={{ gap: 8 }}>
               <Text style={styles.h}>Азыр ижарада</Text>
               {row('Кардар', rent.name)}
@@ -245,7 +311,7 @@ export default function AdminScan() {
             </Card>
           )}
 
-          <Card style={{ gap: 10 }}>
+          {!isBranch && <Card style={{ gap: 10 }}>
             <Text style={styles.h}>Ижара тарыхы ({history.length})</Text>
             {history.length === 0 && <Text style={styles.hint}>Бул велосипед мурун ижарага берилген эмес</Text>}
             {history.map((r) => {
@@ -284,7 +350,7 @@ export default function AdminScan() {
                 </View>
               );
             })}
-          </Card>
+          </Card>}
 
           <Button title="Кийинки велосипедди скандоо" icon="qrcode-scan" onPress={again} />
         </>
