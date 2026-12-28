@@ -4,47 +4,59 @@ import { useEffect, useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { parseQr } from '../../components/admin/BikeQR';
 import { QRScanner } from '../../components/admin/QRScanner';
+import { RentReturnForm } from '../../components/admin/RentReturnForm';
 import { Button, Card, Field } from '../../components/ui';
 import { colors, radius } from '../../config/theme';
 import { useContent } from '../../context/ContentContext';
-import { RentalBike } from '../../data/rentals';
+import { RENT_MIN_DAYS, RentalBike } from '../../data/rentals';
 import { EMPTY_EQUIPMENT, Equipment, fetchEquipment } from '../../lib/contentApi';
 import { formatPrice } from '../../lib/format';
 import { fetchRentRequests, RentRequest } from '../../lib/rentRequests';
+import { balanceOf, fmtSom } from '../../lib/wallet';
 
 const norm = (s?: string) => (s ?? '').trim().toUpperCase();
+// Ижара башталган күндөн бүгүнкү күнгө чейин канча күн (баштаган күнү акысыз)
+const daysSince = (iso?: string) => (iso ? Math.max(0, Math.round((new Date(new Date().toDateString()).getTime() - new Date(new Date(iso).toDateString()).getTime()) / 86400000)) : 0);
 const day = (iso?: string) => (iso ? new Date(iso).toLocaleDateString('ru-RU') : undefined);
 const STATUS = { new: 'Өтүнмө', active: 'Ижарада', returned: 'Кайтарылды', rejected: 'Четке кагылды' } as const;
 
 // QR сканер (админ гана): велосипеддеги Jorgoarenda QR'ин окуйт да, бардык маалыматты базадан көрсөтөт
 export default function AdminScan() {
-  const { rentals } = useContent();
+  const { rentals, saveRental } = useContent();
   const [scanning, setScanning] = useState(true);
   const [manual, setManual] = useState('');
   const [bike, setBike] = useState<RentalBike | null>(null);
   const [eq, setEq] = useState<Equipment>(EMPTY_EQUIPMENT);
   const [rent, setRent] = useState<RentRequest | null>(null);
   const [history, setHistory] = useState<RentRequest[]>([]);
+  const [balance, setBalance] = useState<number | null>(null);
+  const [returning, setReturning] = useState(false);
+  const [done, setDone] = useState<null | { name: string; charged: number; balance: number | null; days: number }>(null);
   const [msg, setMsg] = useState<string | null>(null);
   // Батарея скандалса
   const [bat, setBat] = useState<null | { no: string; on: { bike: RentalBike; slot: number }[]; rent: RentRequest | null; history: RentRequest[] }>(null);
   const last = useRef('');
 
-  const open = async (id: string) => {
-    const b = rentals.find((x) => x.id === id);
+  const open = async (id: string, fresh?: RentalBike) => {
+    const b = fresh ?? rentals.find((x) => x.id === id);
     if (!b) {
       setMsg(`Мындай велосипед табылган жок (ID: ${id})`);
       return;
     }
     setMsg(null);
     setBat(null);
+    setDone(null);
     setBike(b);
     setScanning(false);
     const [all, reqs] = await Promise.all([fetchEquipment().catch(() => ({}) as Record<string, Equipment>), fetchRentRequests().catch(() => [] as RentRequest[])]);
     setEq(all[b.id] ?? EMPTY_EQUIPMENT);
     const mine = reqs.filter((r) => r.bikeId === b.id).sort((x, y) => (y.startedAt ?? y.createdAt).localeCompare(x.startedAt ?? x.createdAt));
-    setRent(mine.find((r) => r.status === 'active') ?? null);
+    const act = mine.find((r) => r.status === 'active') ?? null;
+    setRent(act);
     setHistory(mine.filter((r) => r.status !== 'active'));
+    setReturning(false);
+    setBalance(null);
+    if (act?.userId) balanceOf(act.userId).then(setBalance).catch(() => setBalance(null));
   };
 
   const openBattery = async (raw: string) => {
@@ -89,6 +101,8 @@ export default function AdminScan() {
   const again = () => {
     setBike(null);
     setBat(null);
+    setDone(null);
+    setReturning(false);
     setRent(null);
     setHistory([]);
     setScanning(true);
@@ -140,6 +154,68 @@ export default function AdminScan() {
             {(bike.specs ?? []).map(([k, v]) => row(k, v))}
             {!!bike.description && <Text style={styles.hint}>{bike.description}</Text>}
           </Card>
+
+          {done && (
+            <Card style={{ gap: 6, backgroundColor: colors.primarySoft }}>
+              <Text style={[styles.h, { color: colors.primary }]}>✅ Кабыл алынды: {done.name}</Text>
+              <Text style={styles.small}>Айдады: {done.days} күн · Балансынан алынды: {fmtSom(done.charged)}</Text>
+              {done.balance != null && (
+                <Text style={{ fontWeight: '900', fontSize: 16, color: done.balance < 0 ? colors.danger : colors.success }}>
+                  {done.balance < 0 ? `Карызы: ${fmtSom(-done.balance)}` : `Балансында калды: ${fmtSom(done.balance)}`}
+                </Text>
+              )}
+            </Card>
+          )}
+
+          {rent && (() => {
+            const days = daysSince(rent.startedAt);
+            const daily = rent.dailyPrice ?? 0;
+            const charged = rent.chargedDays ?? 0;
+            const unpaid = Math.max(0, days - charged);
+            const restMin = rent.billing ? Math.max(0, RENT_MIN_DAYS - Math.max(charged, days)) : 0;
+            const debt = balance != null && balance < 0 ? -balance : 0;
+            return (
+              <Card style={{ gap: 8, borderWidth: 2, borderColor: debt > 0 ? colors.danger : colors.primary }}>
+                <Text style={styles.h}>🔁 Тапшыруу — эсеп</Text>
+                <View style={styles.big}>
+                  <View style={styles.bigItem}>
+                    <Text style={styles.bigNum}>{days}</Text>
+                    <Text style={styles.bigLbl}>күн айдады</Text>
+                  </View>
+                  <View style={styles.bigItem}>
+                    <Text style={[styles.bigNum, { color: debt > 0 ? colors.danger : colors.success }]}>{balance == null ? '—' : debt > 0 ? fmtSom(debt) : '0'}</Text>
+                    <Text style={styles.bigLbl}>карыз</Text>
+                  </View>
+                </View>
+                {row('Мөөнөт', rent.startedAt ? `${day(rent.startedAt)} → бүгүн` : null)}
+                {row('Күнүнө', daily ? fmtSom(daily) : null)}
+                {row('Балансынан алынды', daily ? `${fmtSom(charged * daily)} (${charged} күн)` : null)}
+                {unpaid > 0 && daily ? row('Алына элек', `${fmtSom(unpaid * daily)} (${unpaid} күн)`, true) : null}
+                {restMin > 0 && daily ? row(`Минимум ${RENT_MIN_DAYS} күнгө чейин`, `${fmtSom(restMin * daily)} (${restMin} күн)`, true) : null}
+                {row('Балансы', balance == null ? (rent.userId ? '…' : 'аккаунтсуз') : fmtSom(balance))}
+                {row('Төлөнгөн күнгө чейин', day(rent.paidUntil))}
+                {row('Депозит (колго)', rent.deposit ? fmtSom(rent.deposit) : null)}
+                {!returning ? (
+                  <Button title="Велосипедди кабыл алуу" icon="keyboard-return" onPress={() => setReturning(true)} />
+                ) : (
+                  <RentReturnForm
+                    r={rent}
+                    balance={balance}
+                    onCancel={() => setReturning(false)}
+                    onDone={async (amount) => {
+                      const nb = rent.userId ? await balanceOf(rent.userId).catch(() => null) : null;
+                      const info = { name: rent.name, charged: amount, balance: nb, days };
+                      // Велосипед бошоду (серверде триггер да ушундай кылат) — тизмени жаңыртабыз
+                      const freed = { ...bike, available: true };
+                      await saveRental(freed).catch(() => {});
+                      await open(bike.id, freed);
+                      setDone(info);
+                    }}
+                  />
+                )}
+              </Card>
+            );
+          })()}
 
           {rent && (
             <Card style={{ gap: 8 }}>
@@ -283,6 +359,10 @@ const styles = StyleSheet.create({
   free: { backgroundColor: colors.primarySoft, color: colors.primary },
   busy: { backgroundColor: '#FEF3C7', color: '#92400E' },
   gray: { backgroundColor: '#F1F5F9', color: '#475569' },
+  big: { flexDirection: 'row', gap: 10 },
+  bigItem: { flex: 1, alignItems: 'center', backgroundColor: colors.bg, borderRadius: radius.md, paddingVertical: 12 },
+  bigNum: { fontSize: 26, fontWeight: '900', color: colors.text },
+  bigLbl: { fontSize: 12, color: colors.muted },
   hist: { gap: 4, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 },
   small: { fontSize: 13, color: colors.muted, lineHeight: 18 },
   link: { color: colors.primary, fontWeight: '700', fontSize: 13 },
