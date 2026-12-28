@@ -456,7 +456,7 @@ export const kk: Record<TKey, string> = {
   'mp.outcallOn': "🚗 Шығуға шығады",
   'mp.outcallOff': "🏪 Нүктеде жұмыс істейді",
   'mp.entry': "Шеберлерге: панельге кіру",
-  'mp.entrySub': "Логин мен құпиясөзді әкімші береді",
+  'mp.entrySub': "Әкімші жазған Gmail арқылы кіріңіз",
   'mp.tab': "Шебер",
   'repair.photos': "Велосипедтің не ақаудың суреті (3-ке дейін)",
   'repair.addPhoto': "Сурет қосу",

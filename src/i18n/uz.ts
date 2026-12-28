@@ -456,7 +456,7 @@ export const uz: Record<TKey, string> = {
   'mp.outcallOn': "🚗 Mijozga chiqadi",
   'mp.outcallOff': "🏪 Shoxobchada ishlaydi",
   'mp.entry': "Ustalar uchun: panelga kirish",
-  'mp.entrySub': "Login va parolni administrator beradi",
+  'mp.entrySub': "Administrator yozgan Gmail bilan kiring",
   'mp.tab': "Usta",
   'repair.photos': "Velosiped yoki nosozlik rasmi (3 tagacha)",
   'repair.addPhoto': "Rasm qo'shish",

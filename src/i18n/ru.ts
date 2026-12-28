@@ -470,7 +470,7 @@ export const ru: Record<TKey, string> = {
   'mp.outcallOn': "🚗 Выезжает к клиентам",
   'mp.outcallOff': "🏪 Работает в точке",
   'mp.entry': "Для мастеров: вход в панель",
-  'mp.entrySub': "Логин и пароль выдаёт администратор",
+  'mp.entrySub': "Войдите с Gmail, который добавил администратор",
   'mp.tab': "Мастер",
   'repair.photos': "Фото велосипеда или поломки (до 3)",
   'repair.addPhoto': "Добавить фото",

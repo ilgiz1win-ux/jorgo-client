@@ -456,7 +456,7 @@ export const en: Record<TKey, string> = {
   'mp.outcallOn': "🚗 Does outcalls",
   'mp.outcallOff': "🏪 Works at the shop",
   'mp.entry': "For mechanics: open the panel",
-  'mp.entrySub': "Login is given by the admin",
+  'mp.entrySub': "Sign in with the Gmail the admin added for you",
   'mp.tab': "Mechanic",
   'repair.photos': "Photos of the bike or the problem (up to 3)",
   'repair.addPhoto': "Add photo",
