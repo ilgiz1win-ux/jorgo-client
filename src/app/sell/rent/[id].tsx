@@ -2,7 +2,8 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { LoginForm } from '../../../components/account/LoginForm';
-import { RentOnboarding, RentSteps } from '../../../components/account/RentOnboarding';
+import { RentSteps } from '../../../components/account/RentOnboarding';
+import { RentAskAdmin } from '../../../components/account/RentAskAdmin';
 import { Button, Card } from '../../../components/ui';
 import { colors } from '../../../config/theme';
 import { docsReady, useAccount } from '../../../context/AccountContext';
@@ -48,7 +49,7 @@ export default function PartnerRentGate() {
         <LoginForm onDone={() => {}} subtitle={t('rent.loginSub')} />
       </View>
     );
-  else if (!docsOk) body = <RentOnboarding />;
+  else if (!docsOk) body = <RentAskAdmin />;
   else
     body = (
       <View style={{ padding: 16, gap: 12 }}>

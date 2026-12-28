@@ -2,7 +2,7 @@ import { createContext, ReactNode, useContext, useEffect, useState } from 'react
 import { LOCAL_ADMIN_PIN } from '../config/backend';
 import { supabase } from '../lib/supabase';
 import { markAdminDevice } from '../lib/analytics';
-import { checkIsAdmin } from '../lib/account';
+import { AdminRole, checkIsAdmin, fetchAdminBranch, fetchAdminRole } from '../lib/account';
 
 type AdminAuth = {
   ready: boolean;
@@ -10,6 +10,9 @@ type AdminAuth = {
   // Кирген, бирок админ эмес (кардар аккаунту)
   notAdmin: boolean;
   email: string | null;
+  role: AdminRole;
+  // Точка ролу болсо — кайсы точка
+  branch: string;
   // Supabase: email + сырсөз. Жергиликтүү режим: password = PIN.
   login: (email: string, password: string) => Promise<string | null>;
   logout: () => Promise<void>;
@@ -22,12 +25,19 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
   const [email, setEmail] = useState<string | null>(null);
   const [authed, setAuthed] = useState(false);
   const [notAdmin, setNotAdmin] = useState(false);
+  const [role, setRole] = useState<AdminRole>('all');
+  const [branch, setBranch] = useState('');
 
   useEffect(() => {
     if (!supabase) return;
     // Сессия бар болсо да, админдер тизмесинде барбы — текшеребиз
     const apply = async (hasSession: boolean, mail: string | null) => {
       const admin = hasSession ? await checkIsAdmin() : false;
+      if (admin) {
+        const r = await fetchAdminRole();
+        setRole(r);
+        setBranch(r === 'branch' ? await fetchAdminBranch() : '');
+      }
       setAuthed(hasSession && admin);
       setNotAdmin(hasSession && !admin);
       setEmail(mail);
@@ -72,7 +82,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     setEmail(null);
   };
 
-  return <Ctx.Provider value={{ ready, authed, notAdmin, email, login, logout }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ ready, authed, notAdmin, email, role, branch, login, logout }}>{children}</Ctx.Provider>;
 }
 
 export function useAdminAuth() {

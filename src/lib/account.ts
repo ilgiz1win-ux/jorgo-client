@@ -32,7 +32,7 @@ export type Profile = {
   verified: boolean;
 };
 
-type Row = {
+export type Row = {
   id: string;
   full_name: string;
   phone: string;
@@ -52,7 +52,7 @@ export const DOCS_BUCKET = 'documents';
 const LOCAL_USER = 'jorgo.local.customer';
 const LOCAL_PROFILES = 'jorgo.local.profiles';
 
-const fromRow = (r: Row): Profile => ({
+export const fromRow = (r: Row): Profile => ({
   id: r.id,
   fullName: r.full_name,
   phone: r.phone,
@@ -68,7 +68,7 @@ const fromRow = (r: Row): Profile => ({
   phone2: r.phone2 ?? '',
 });
 
-const toRow = (p: Profile) => {
+export const toRow = (p: Profile) => {
   const relatives = p.relatives
     .map((x) => ({ name: x.name.trim(), relation: x.relation.trim(), phone: x.phone.trim() }))
     .filter((x) => x.name || x.phone)
@@ -258,13 +258,18 @@ export async function saveProfile(p: Profile): Promise<Profile> {
 
 // Документтин сүрөтүн тартат же галереядан алат да, жабык бакетке жүктөйт. Жолун кайтарат.
 export async function pickAndUploadDoc(userId: string, kind: DocKind, source: 'camera' | 'library'): Promise<string | null> {
+  return pickAndUploadPrivate(`${userId}/${kind}`, source, kind === 'selfie' ? [3, 4] : [4, 3], kind === 'selfie');
+}
+
+// Жабык бакетке сүрөт (мисалы, кабыл алуунун фото отчету: returns/<ижара id>/back)
+export async function pickAndUploadPrivate(prefix: string, source: 'camera' | 'library', aspect: [number, number] | null = [4, 3], front = false): Promise<string | null> {
   const opts: ImagePicker.ImagePickerOptions = {
     mediaTypes: ['images'],
-    allowsEditing: true,
-    aspect: kind === 'selfie' ? [3, 4] : [4, 3],
+    allowsEditing: !!aspect,
+    ...(aspect ? { aspect } : {}),
     quality: 0.6,
     base64: true,
-    cameraType: kind === 'selfie' ? ImagePicker.CameraType.front : ImagePicker.CameraType.back,
+    cameraType: front ? ImagePicker.CameraType.front : ImagePicker.CameraType.back,
   };
   if (source === 'camera') {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
@@ -282,7 +287,7 @@ export async function pickAndUploadDoc(userId: string, kind: DocKind, source: 'c
   if (!base64) throw new Error('read');
   if (!supabase) return `data:${mime};base64,${base64}`;
   const ext = mime.includes('png') ? 'png' : 'jpg';
-  const path = `${userId}/${kind}-${Date.now()}.${ext}`;
+  const path = `${prefix}-${Date.now()}.${ext}`;
   const { error } = await supabase.storage.from(DOCS_BUCKET).upload(path, base64ToBytes(base64), { contentType: mime });
   if (error) throw error;
   return path;
@@ -338,6 +343,23 @@ export async function setVerified(id: string, verified: boolean): Promise<void> 
   }
   const { error } = await supabase.from('profiles').update({ verified }).eq('id', id);
   if (error) throw error;
+}
+
+// Админдин ролу: all — баары, rent — ижара панели гана, shop — дүкөн панели гана
+export type AdminRole = 'all' | 'rent' | 'shop' | 'branch';
+export async function fetchAdminRole(): Promise<AdminRole> {
+  if (!supabase) return 'all';
+  const { data, error } = await supabase.rpc('my_admin_role');
+  // 044_admin_roles.sql иштетиле элек болсо — мурдагыдай толук админ
+  if (error || (data !== 'rent' && data !== 'shop' && data !== 'branch')) return 'all';
+  return data;
+}
+
+// Точка ролундагы админдин точкасы (башкаларда — бош)
+export async function fetchAdminBranch(): Promise<string> {
+  if (!supabase) return '';
+  const { data, error } = await supabase.rpc('my_admin_branch');
+  return error ? '' : String(data ?? '');
 }
 
 export async function checkIsAdmin(): Promise<boolean> {

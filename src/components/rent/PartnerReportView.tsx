@@ -4,7 +4,7 @@ import { Image, Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-
 import { colors, radius } from '../../config/theme';
 import { TKey, useT } from '../../i18n';
 import { docUrl } from '../../lib/account';
-import type { PartnerReport, PeriodStat } from '../../lib/partnerEarnings';
+import { partnerDue, PartnerReport, PeriodStat } from '../../lib/partnerEarnings';
 import { fmtSom } from '../../lib/wallet';
 import { DocImage } from '../account/DocImage';
 import { Card } from '../ui';
@@ -20,14 +20,15 @@ const weekLabel = (start: string) => {
 export function PartnerReportView({ r }: { r: PartnerReport }) {
   const { t, lang } = useT();
   const [zoom, setZoom] = useState<string | null>(null);
-  const due = r.totalNet - r.totalPaid;
+  const due = partnerDue(r);
   const monthName = (start: string) => `${new Date(start + 'T00:00:00').toLocaleDateString(lang === 'en' ? 'en-US' : 'ru-RU', { month: 'long' })} ${start.slice(0, 4)}`;
 
   return (
     <View style={{ gap: 12 }}>
-      <View style={{ flexDirection: 'row', gap: 8 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         <Stat label={t('pe.earned')} value={fmtSom(r.totalNet)} color={colors.primary} />
         <Stat label={t('pe.paid')} value={fmtSom(r.totalPaid)} color="#2563EB" />
+        {r.totalDeducted > 0 && <Stat label={t('pe.deducted')} value={fmtSom(r.totalDeducted)} color={colors.danger} />}
         <Stat label={t('pe.due')} value={fmtSom(due)} color={due > 0 ? '#B45309' : colors.success} />
       </View>
       <Text style={styles.muted}>{t('pe.how', { p: String(r.commission) })}</Text>
@@ -59,6 +60,26 @@ export function PartnerReportView({ r }: { r: PartnerReport }) {
         <Text style={styles.h}>🗓 {t('pe.months')}</Text>
         <PeriodTable rows={r.months} label={(p) => monthName(p.start)} empty={t('pe.none')} t={t} />
       </Card>
+
+      {r.deductions.length > 0 && (
+        <Card style={{ gap: 8 }}>
+          <Text style={styles.h}>{t('pe.repairs')}</Text>
+          {r.deductions.map((d) => (
+            <View key={d.id} style={{ gap: 2, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 8 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+                <Text style={{ flex: 1, fontWeight: '800', color: colors.text }}>{d.note}</Text>
+                <Text style={{ fontWeight: '900', color: colors.danger }}>−{fmtSom(d.amount)}</Text>
+              </View>
+              <Text style={styles.muted}>
+                {new Date(d.createdAt).toLocaleDateString('ru-RU')}
+                {d.master ? ` · 👨‍🔧 ${d.master}` : ''}
+              </Text>
+              {!!d.parts?.length && <Text style={styles.muted}>🔩 {d.parts.map((x) => `${x.name}${(x.qty ?? 1) > 1 ? ` ×${x.qty}` : ''} — ${fmtSom(x.price * (x.qty ?? 1))}`).join('; ')}</Text>}
+              {!!d.services?.length && <Text style={styles.muted}>🛠 {d.services.map((x) => `${x.name} — ${fmtSom(x.price)}`).join('; ')}</Text>}
+            </View>
+          ))}
+        </Card>
+      )}
 
       <Card style={{ gap: 10 }}>
         <Text style={styles.h}>💸 {t('pe.payouts')}</Text>
@@ -158,7 +179,7 @@ function PeriodTable({ rows, label, empty, t }: { rows: PeriodStat[]; label: (p:
 const styles = StyleSheet.create({
   h: { fontSize: 16, fontWeight: '900', color: colors.text },
   muted: { color: colors.muted, fontSize: 12.5, lineHeight: 18 },
-  stat: { flex: 1, backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1.5, padding: 10, gap: 2 },
+  stat: { flexGrow: 1, flexBasis: '30%', minWidth: 120, backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1.5, padding: 10, gap: 2 },
   bike: { gap: 8, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 },
   badge: { fontSize: 11.5, fontWeight: '800', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3, overflow: 'hidden' },
   grid: { flexDirection: 'row', gap: 8 },

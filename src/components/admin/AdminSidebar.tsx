@@ -3,7 +3,7 @@ import { router, usePathname } from 'expo-router';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { adminColors } from '../../config/theme';
 import { useAdminAuth } from '../../context/AdminAuthContext';
-import { RENT_SECTIONS, SECTIONS, Tile } from './sections';
+import { COMMON_SECTIONS, forRole, RENT_SECTIONS, SECTIONS, Tile } from './sections';
 import { useAdminBadges } from './useAdminBadges';
 
 const LOGO = require('../../../assets/brand/logo.png');
@@ -11,7 +11,7 @@ const LOGO = require('../../../assets/brand/logo.png');
 // Ноутбукта: сол жакта дайыма көрүнүп турган меню (телефондо жок — плиткалар колдонулат)
 export function AdminSidebar() {
   const path = usePathname();
-  const { logout, email } = useAdminAuth();
+  const { logout, email, role, branch } = useAdminAuth();
   const { unread, chatUnread, newRepairs } = useAdminBadges();
   const badge = (href: Tile['href']) => (href === '/admin/chats' ? chatUnread : href === '/admin/repairs' ? newRepairs : href === '/admin/notifications' ? unread : 0);
   const isHome = path === '/admin' || path === '/admin/' || path === '/';
@@ -54,11 +54,29 @@ export function AdminSidebar() {
         <Image source={LOGO} style={{ width: 120, height: 48 }} resizeMode="contain" />
       </View>
       <ScrollView contentContainerStyle={{ paddingBottom: 16 }}>
-        {item('/admin', 'Башкы бет · статистика', 'view-dashboard', '#16A34A')}
-        <Text style={styles.group}>ИЖАРА</Text>
-        {RENT_SECTIONS.map((t) => item(t.href, t.title, t.icon, t.color, badge(t.href)))}
-        <Text style={styles.group}>ДҮКӨН ЖАНА ОҢДОО</Text>
-        {SECTIONS.map((t) => item(t.href, t.title, t.icon, t.color, badge(t.href)))}
+        {role === 'branch' && (
+          <>
+            <Text style={styles.group}>{branch ? `ТОЧКА · ${branch.toUpperCase()}` : 'ТОЧКА'}</Text>
+            {item('/admin/scan', 'QR сканер · ремонт', 'qrcode-scan', '#0B3D1E')}
+            {item('/admin/bike-repairs', 'Ремонт эсеби', 'wrench-cog', '#9A3412')}
+            {item('/admin/notifications', 'Билдирмелер', 'bell-ring', '#D97706')}
+          </>
+        )}
+        {role !== 'rent' && role !== 'branch' && (
+          <>
+            <Text style={styles.group}>ДҮКӨН ПАНЕЛИ</Text>
+            {item('/admin', 'Башкы бет · статистика', 'view-dashboard', '#16A34A')}
+            {forRole(role, SECTIONS).map((t) => item(t.href, t.title, t.icon, t.color, badge(t.href)))}
+          </>
+        )}
+        {role !== 'shop' && role !== 'branch' && (
+          <>
+            <Text style={styles.group}>ИЖАРА ПАНЕЛИ</Text>
+            {item('/admin/ijara', 'Ижара · башкы бет', 'bicycle-electric', '#0F766E')}
+            {RENT_SECTIONS.filter((t) => role === 'rent' || !SECTIONS.some((x) => x.href === t.href)).map((t) => item(t.href, t.title, t.icon, t.color, badge(t.href)))}
+          </>
+        )}
+        {role === 'all' && COMMON_SECTIONS.map((t) => item(t.href, t.title, t.icon, t.color))}
       </ScrollView>
       <Pressable onPress={logout} style={styles.logout}>
         <MaterialCommunityIcons name="logout" size={18} color="#CBD5E1" />

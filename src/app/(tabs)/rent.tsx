@@ -15,6 +15,7 @@ import { useContent } from '../../context/ContentContext';
 import { dailyPrice, RentalBike } from '../../data/rentals';
 import { useT } from '../../i18n';
 import { MyRentalCard } from '../../components/rent/MyRentalCard';
+import { RentRegCard } from '../../components/rent/RentRegCard';
 import { PartnerGiveButton, usePartnerRentals } from '../../components/rent/PartnerRentals';
 import type { Listing } from '../../lib/listings';
 import { TKey } from '../../i18n';
@@ -130,6 +131,7 @@ function RentModels() {
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 48 }}>
         <MyRentalCard />
+        <RentRegCard />
         {!sections.rent.enabled && (
           <View style={styles.off}>
             <MaterialCommunityIcons name="key-remove" size={22} color="#991B1B" />

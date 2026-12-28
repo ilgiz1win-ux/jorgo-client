@@ -4,7 +4,7 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Card } from '../../components/ui';
 import { colors, radius } from '../../config/theme';
-import { fetchPartners, getCommission, PartnerRow, saveCommission } from '../../lib/partnerEarnings';
+import { fetchPartners, getCommission, partnerDue, PartnerRow, saveCommission } from '../../lib/partnerEarnings';
 import { fmtSom } from '../../lib/wallet';
 
 // Админ: ижарага берүүчүлөр — канча тапты, канча төлөндү, канча калды
@@ -28,7 +28,7 @@ export default function AdminPartners() {
   }, []);
   useFocusEffect(load);
 
-  const due = (list ?? []).reduce((s, p) => s + Math.max(0, p.totalNet - p.totalPaid), 0);
+  const due = (list ?? []).reduce((s, p) => s + Math.max(0, partnerDue(p)), 0);
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40 }} refreshControl={<RefreshControl refreshing={false} onRefresh={load} />}>
       <Card style={{ gap: 10 }}>
@@ -72,9 +72,9 @@ export default function AdminPartners() {
         <Text style={{ color: colors.muted, textAlign: 'center' }}>Азырынча ижарага берүүчү жок.</Text>
       ) : (
         list
-          .sort((a, b) => b.totalNet - b.totalPaid - (a.totalNet - a.totalPaid))
+          .sort((a, b) => partnerDue(b) - partnerDue(a))
           .map((p) => {
-            const d = p.totalNet - p.totalPaid;
+            const d = partnerDue(p);
             return (
               <Pressable key={p.ownerId} onPress={() => router.push({ pathname: '/admin/partner/[id]', params: { id: p.ownerId } })} accessibilityRole="button">
                 <Card style={{ gap: 8 }}>
@@ -90,6 +90,7 @@ export default function AdminPartners() {
                     <Mini k="Ушул жума" v={fmtSom(p.weekNet)} />
                     <Mini k="Тиешелүү" v={fmtSom(p.totalNet)} />
                     <Mini k="Төлөндү" v={fmtSom(p.totalPaid)} />
+                    {p.totalDeducted > 0 && <Mini k="Ремонтко кармалды" v={fmtSom(p.totalDeducted)} />}
                     <Mini k="Калды" v={fmtSom(d)} color={d > 0 ? '#B45309' : colors.success} />
                   </View>
                 </Card>

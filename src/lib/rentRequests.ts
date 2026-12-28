@@ -56,7 +56,26 @@ export type RentRequest = {
   handoverNote?: string;
   handoverOk?: boolean;
   staffName?: string;
+  // Кабыл алуу отчету
+  returnPhotos?: string[];
+  returnStaff?: string;
+  debtBefore?: number;
+  debtPaid?: number;
+  debtMethod?: DebtMethod | '';
+  debtReceipt?: string;
+  balanceAfter?: number;
 };
+
+export type DebtMethod = 'cash' | 'mbank' | 'odengi' | 'bank' | 'deposit' | 'unpaid';
+export const DEBT_METHODS: { id: DebtMethod; label: string; receipt?: boolean }[] = [
+  { id: 'cash', label: 'Накталай' },
+  { id: 'mbank', label: 'MBank', receipt: true },
+  { id: 'odengi', label: 'O!Деньги', receipt: true },
+  { id: 'bank', label: 'Башка банк', receipt: true },
+  { id: 'deposit', label: 'Депозиттен кармалды' },
+  { id: 'unpaid', label: 'Төлөгөн жок (карыз калды)' },
+];
+export const debtMethodLabel = (m?: string) => DEBT_METHODS.find((x) => x.id === m)?.label ?? '';
 
 type Row = {
   id: string;
@@ -99,6 +118,13 @@ type Row = {
   handover_note?: string;
   handover_ok?: boolean;
   staff_name?: string;
+  return_photos?: string[] | null;
+  return_staff?: string;
+  debt_before?: number;
+  debt_paid?: number;
+  debt_method?: string;
+  debt_receipt?: string | null;
+  balance_after?: number | null;
 };
 
 const LOCAL = 'jorgo.local.rentRequests';
@@ -144,6 +170,13 @@ const fromRow = (r: Row): RentRequest => ({
   handoverNote: r.handover_note ?? '',
   handoverOk: r.handover_ok ?? true,
   staffName: r.staff_name ?? '',
+  returnPhotos: r.return_photos ?? [],
+  returnStaff: r.return_staff ?? '',
+  debtBefore: r.debt_before ?? 0,
+  debtPaid: r.debt_paid ?? 0,
+  debtMethod: (r.debt_method ?? '') as DebtMethod | '',
+  debtReceipt: r.debt_receipt ?? undefined,
+  balanceAfter: r.balance_after ?? undefined,
 });
 
 async function readLocal(): Promise<RentRequest[]> {
@@ -271,6 +304,51 @@ export async function returnRent(id: string, d: { electronics: number; mechanics
   const { data, error } = await supabase.rpc('admin_rent_return', { p_id: id, p_electronics: d.electronics, p_mechanics: d.mechanics, p_lost: d.lost, p_battery: d.battery, p_note: d.note });
   if (error) throw error;
   return Number(data) || 0;
+}
+
+export type ReturnReport = { photos: string[]; staff: string; debtMethod?: DebtMethod; debtPaid?: number; debtReceipt?: string };
+export type ReturnResult = { charged: number; debt: number; paid: number; balance: number | null };
+
+// Админ: кабыл алуу толук — зыян + фото отчет + карыз (алындыбы, кайда) + ким кабыл алды
+export async function returnRentFull(
+  id: string,
+  d: { electronics: number; mechanics: number; lost: number; battery: boolean; note: string },
+  rep: ReturnReport,
+): Promise<ReturnResult> {
+  if (rep.photos.length < 2) throw new Error('photos_required');
+  if (!supabase) {
+    const before = (await readLocal()).find((x) => x.id === id);
+    const charged = await returnRent(id, d);
+    const list = await readLocal();
+    const r = list.find((x) => x.id === id);
+    if (!r || !before) return { charged, debt: 0, paid: 0, balance: null };
+    let debt = 0;
+    let paid = 0;
+    let balance: number | null = null;
+    if (r.userId) {
+      debt = Math.max(0, -(await localBalanceOf(r.userId)));
+      if (debt > 0 && rep.debtMethod && rep.debtMethod !== 'unpaid') {
+        paid = Math.max(0, rep.debtPaid ?? 0);
+        if (paid > 0) await localWalletAdd(r.userId, paid, 'topup', `Карыз төлөндү · ${r.bikeName} · ${debtMethodLabel(rep.debtMethod)}`);
+      }
+      balance = await localBalanceOf(r.userId);
+    }
+    Object.assign(r, { returnPhotos: rep.photos, returnStaff: rep.staff, debtBefore: debt, debtPaid: paid, debtMethod: debt > 0 ? rep.debtMethod ?? '' : '', debtReceipt: debt > 0 ? rep.debtReceipt : undefined, balanceAfter: balance ?? undefined });
+    await AsyncStorage.setItem(LOCAL, JSON.stringify(list)).catch(() => {});
+    return { charged, debt, paid, balance };
+  }
+  const { data, error } = await supabase.rpc('admin_rent_return_full', {
+    p_id: id,
+    p_electronics: d.electronics,
+    p_mechanics: d.mechanics,
+    p_lost: d.lost,
+    p_battery: d.battery,
+    p_note: d.note,
+    p_report: { photos: rep.photos, staff: rep.staff, debt_method: rep.debtMethod ?? '', debt_paid: rep.debtPaid ?? 0, debt_receipt: rep.debtReceipt ?? '' },
+  });
+  if (error) throw error;
+  const o = (data ?? {}) as { charged?: number; debt?: number; paid?: number; balance?: number | null };
+  return { charged: o.charged ?? 0, debt: o.debt ?? 0, paid: o.paid ?? 0, balance: o.balance ?? null };
 }
 
 export async function fetchRentRequests(): Promise<RentRequest[]> {

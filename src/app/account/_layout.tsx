@@ -20,6 +20,7 @@ export default function AccountLayout() {
       <Stack.Screen name="login" options={{ title: '' }} />
       <Stack.Screen name="profile" options={{ title: t('acc.profile'), headerStyle: { backgroundColor: colors.primaryDark }, headerTintColor: '#fff' }} />
       <Stack.Screen name="documents" options={{ title: t('acc.documents') }} />
+      <Stack.Screen name="rent-register" options={{ title: t('rr.title') }} />
       <Stack.Screen name="settings" options={{ title: t('acc.settings') }} />
       <Stack.Screen name="notifications" options={{ title: t('acc.notifications') }} />
       <Stack.Screen name="rentals" options={{ title: t('acc.myRents') }} />

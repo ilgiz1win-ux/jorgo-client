@@ -2,6 +2,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { BikeQRCard } from '../../components/admin/BikeQR';
 import { Button, Card, Field } from '../../components/ui';
 import { colors, radius } from '../../config/theme';
 import { DEFAULT_LESSOR, getLessor, Lessor, saveLessor } from '../../lib/lessor';
@@ -77,6 +78,8 @@ export default function AdminRentals() {
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [equipment, setEquipment] = useState<Record<string, Equipment>>({});
+  // Кайсы велосипеддин QR коду ачык (жаңы катталганда — дароо ачылат)
+  const [qrId, setQrId] = useState<string | null>(null);
 
   useEffect(() => {
     fetchEquipment()
@@ -118,7 +121,10 @@ export default function AdminRentals() {
       await saveEquipment(bike.id, eq);
       setEquipment((m) => ({ ...m, [bike.id]: eq }));
     });
-    if (ok) setDraft(null);
+    if (ok) {
+      if (!draft.id) setQrId(bike.id);
+      setDraft(null);
+    }
   };
 
   const hasPrice = draft && (toNum(draft.priceWeek) || toNum(draft.priceMonth));
@@ -186,7 +192,8 @@ export default function AdminRentals() {
           draft?.id === b.id ? (
             <View key={b.id}>{editor}</View>
           ) : (
-            <Card key={b.id} style={styles.row}>
+            <View key={b.id} style={{ gap: 8 }}>
+              <Card style={styles.row}>
               <View style={styles.thumb}>
                 {b.imageUrl ? (
                   <Image source={{ uri: b.imageUrl }} style={StyleSheet.absoluteFill} resizeMode="cover" />
@@ -224,6 +231,9 @@ export default function AdminRentals() {
                   accessibilityLabel="Бош"
                 />
                 <View style={{ flexDirection: 'row', gap: 16 }}>
+                  <Pressable hitSlop={8} onPress={() => setQrId(qrId === b.id ? null : b.id)} accessibilityLabel="QR код">
+                    <MaterialCommunityIcons name="qrcode" size={22} color={qrId === b.id ? colors.primary : colors.text} />
+                  </Pressable>
                   <Pressable hitSlop={8} onPress={() => setDraft(toDraft(b, equipment[b.id]))} accessibilityLabel="Өзгөртүү">
                     <MaterialCommunityIcons name="pencil" size={22} color={colors.primary} />
                   </Pressable>
@@ -238,7 +248,9 @@ export default function AdminRentals() {
                   )}
                 </View>
               </View>
-            </Card>
+              </Card>
+              {qrId === b.id && <BikeQRCard bike={b} equipment={equipment[b.id]} />}
+            </View>
           ),
         )}
 

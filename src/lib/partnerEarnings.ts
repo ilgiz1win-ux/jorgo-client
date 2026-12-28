@@ -8,8 +8,13 @@ import { supabase } from './supabase';
 export type BikeStat = { listingId: string; title: string; status: string; price: number; period?: string; days: number; gross: number; net: number; monthDays: number; monthGross: number; monthNet: number; renting: boolean };
 export type PeriodStat = { start: string; days: number; gross: number; commission: number; net: number };
 export type Payout = { id: string; createdAt: string; amount: number; periodFrom?: string; periodTo?: string; screenshot?: string; note: string; bank?: string; account?: string };
-export type PartnerReport = { commission: number; bikes: BikeStat[]; weeks: PeriodStat[]; months: PeriodStat[]; totalNet: number; totalPaid: number; payouts: Payout[] };
-export type PartnerRow = { ownerId: string; name: string; phone: string; bikes: number; renting: number; totalNet: number; totalPaid: number; weekNet: number };
+// Ремонт үчүн өнөктөштүн кирешесинен кармалган сумма (044: partner_deductions)
+export type Deduction = { id: string; createdAt: string; amount: number; note: string; master?: string; branch?: string; parts?: { name: string; price: number; qty?: number }[]; services?: { name: string; price: number }[] };
+export type PartnerReport = { commission: number; bikes: BikeStat[]; weeks: PeriodStat[]; months: PeriodStat[]; totalNet: number; totalPaid: number; totalDeducted: number; deductions: Deduction[]; payouts: Payout[] };
+// Партнерге которула элек калдык
+export const partnerDue = (r: { totalNet: number; totalPaid: number; totalDeducted: number }) => r.totalNet - r.totalPaid - r.totalDeducted;
+export const L_DEDUCT = 'jorgo.local.partnerDeductions';
+export type PartnerRow = { ownerId: string; name: string; phone: string; bikes: number; renting: number; totalNet: number; totalPaid: number; totalDeducted: number; weekNet: number };
 
 const L_PAY = 'jorgo.local.partnerPayouts';
 const read = async <T,>(k: string, d: T): Promise<T> => {
@@ -77,16 +82,19 @@ export async function fetchPartnerReport(ownerId: string): Promise<PartnerReport
       };
     });
     const payouts = (await read<(Payout & { ownerId: string })[]>(L_PAY, [])).filter((p) => p.ownerId === ownerId);
+    const deductions = (await read<(Deduction & { ownerId: string })[]>(L_DEDUCT, [])).filter((d) => d.ownerId === ownerId);
     return {
       commission: await getCommission(), bikes, weeks: group(earn, weekStart), months: group(earn, monthStart),
       totalNet: earn.reduce((s, x) => s + x.net, 0), totalPaid: payouts.reduce((s, x) => s + x.amount, 0), payouts,
+      totalDeducted: deductions.reduce((s, x) => s + x.amount, 0), deductions,
     };
   }
   const { data, error } = await supabase.rpc('partner_report', { p_owner: ownerId });
   if (error) throw error;
   type P = { week?: string; month?: string; days: number; gross: number; commission: number; net: number };
   const r = data as {
-    commission: number; total_net: number; total_paid: number;
+    commission: number; total_net: number; total_paid: number; total_deducted?: number;
+    deductions?: { id: string; created_at: string; amount: number; note: string; master?: string | null; branch?: string | null; parts?: Deduction['parts'] | null; services?: Deduction['services'] | null }[];
     bikes: { listing_id: string; title: string; status: string; price: number; period?: string; days: number; gross: number; net: number; month_days: number; month_gross: number; month_net: number; renting: boolean }[];
     weeks: P[]; months: P[];
     payouts: { id: string; created_at: string; amount: number; period_from?: string; period_to?: string; screenshot?: string; note: string }[];
@@ -105,6 +113,9 @@ export async function fetchPartnerReport(ownerId: string): Promise<PartnerReport
     months: r.months.map(per),
     totalNet: Number(r.total_net),
     totalPaid: Number(r.total_paid),
+    // 044 иштетиле элек болсо — 0
+    totalDeducted: Number(r.total_deducted ?? 0),
+    deductions: (r.deductions ?? []).map((d) => ({ id: d.id, createdAt: d.created_at, amount: d.amount, note: d.note ?? '', master: d.master ?? undefined, branch: d.branch ?? undefined, parts: d.parts ?? [], services: d.services ?? [] })),
     payouts: r.payouts.map((p) => ({ id: p.id, createdAt: p.created_at, amount: p.amount, periodFrom: p.period_from ?? undefined, periodTo: p.period_to ?? undefined, screenshot: p.screenshot ?? undefined, note: p.note ?? '', ...dest.get(p.id) })),
   };
 }
@@ -119,14 +130,14 @@ export async function fetchPartners(): Promise<PartnerRow[]> {
       owners.map(async (o) => {
         const r = await fetchPartnerReport(o);
         const ws = weekStart(new Date().toISOString().slice(0, 10));
-        return { ownerId: o, name: '', phone: all.find((l) => l.userId === o)?.phone ?? '', bikes: r.bikes.length, renting: r.bikes.filter((b) => b.renting).length, totalNet: r.totalNet, totalPaid: r.totalPaid, weekNet: r.weeks.find((w) => w.start === ws)?.net ?? 0 };
+        return { ownerId: o, name: '', phone: all.find((l) => l.userId === o)?.phone ?? '', bikes: r.bikes.length, renting: r.bikes.filter((b) => b.renting).length, totalNet: r.totalNet, totalPaid: r.totalPaid, totalDeducted: r.totalDeducted, weekNet: r.weeks.find((w) => w.start === ws)?.net ?? 0 };
       }),
     );
   }
   const { data, error } = await supabase.rpc('admin_partners');
   if (error) throw error;
-  return (data as { owner_id: string; name: string; phone: string; bikes: number; renting: number; total_net: number; total_paid: number; week_net: number }[]).map((r) => ({
-    ownerId: r.owner_id, name: r.name, phone: r.phone, bikes: Number(r.bikes), renting: Number(r.renting), totalNet: Number(r.total_net), totalPaid: Number(r.total_paid), weekNet: Number(r.week_net),
+  return (data as { owner_id: string; name: string; phone: string; bikes: number; renting: number; total_net: number; total_paid: number; week_net: number; total_deducted?: number }[]).map((r) => ({
+    ownerId: r.owner_id, name: r.name, phone: r.phone, bikes: Number(r.bikes), renting: Number(r.renting), totalNet: Number(r.total_net), totalPaid: Number(r.total_paid), totalDeducted: Number(r.total_deducted ?? 0), weekNet: Number(r.week_net),
   }));
 }
 
