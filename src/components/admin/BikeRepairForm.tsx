@@ -5,14 +5,16 @@ import { colors, radius } from '../../config/theme';
 import { useAdminAuth } from '../../context/AdminAuthContext';
 import { useCatalog } from '../../context/CatalogContext';
 import { useContent } from '../../context/ContentContext';
-import type { RentalBike } from '../../data/rentals';
 import { addBikeRepair, BikeRepair, lineSum, payMethodLabel, priceNum, REPAIR_PAY_METHODS, RepairLine, RepairPayer, RepairPayMethod, RepairResult, repairTotal } from '../../lib/bikeRepairs';
-import type { RentRequest } from '../../lib/rentRequests';
 import { fmtSom } from '../../lib/wallet';
 import { Button, Chip, Field } from '../ui';
 
+// Ремонттолуучу велосипед: Jorgo'нуку (rentals) же өнөктөштүкү (listingId + ээси)
+export type RepairBike = { id: string; name: string; listingId?: string; ownerId?: string; ownerName?: string };
+export type RepairRenter = { name: string; userId?: string };
+
 // Точкада ижара велосипедин ремонттоо: запчасть, кызмат, мастер, ким төлөйт
-export function BikeRepairForm({ bike, rent, balance, onDone, onCancel }: { bike: RentalBike; rent: RentRequest | null; balance: number | null; onDone: (r: RepairResult) => void; onCancel: () => void }) {
+export function BikeRepairForm({ bike, rent, balance, onDone, onCancel }: { bike: RepairBike; rent: RepairRenter | null; balance: number | null; onDone: (r: RepairResult) => void; onCancel: () => void }) {
   const { role, branch: myBranch } = useAdminAuth();
   const { branches, masters } = useContent();
   const { products, services: catalogServices } = useCatalog();
@@ -55,7 +57,7 @@ export function BikeRepairForm({ bike, rent, balance, onDone, onCancel }: { bike
     setBusy(true);
     setErr(null);
     try {
-      const r = await addBikeRepair({ bikeId: bike.id, bikeName: bike.name, branch, master, parts, services, payer, paidNow: payer === 'renter' ? paidNum : 0, paidMethod: method, note });
+      const r = await addBikeRepair({ bikeId: bike.id, listingId: bike.listingId, ownerId: bike.ownerId, bikeName: bike.name, branch, master, parts, services, payer, paidNow: payer === 'renter' ? paidNum : 0, paidMethod: method, note });
       onDone(r);
     } catch (e) {
       const m = e instanceof Error ? e.message : String(e);
@@ -160,9 +162,16 @@ export function BikeRepairForm({ bike, rent, balance, onDone, onCancel }: { bike
       <Text style={styles.label}>Ким төлөйт? *</Text>
       <View style={styles.chips}>
         <Chip label={rent ? `Ижара алуучу (${rent.name})` : 'Ижара алуучу — азыр ижарада эмес'} active={payer === 'renter'} onPress={() => rent && (setPayer('renter'), !paid && setPaid(String(total)))} />
-        <Chip label="Ижарага берген (ээси / Jorgo)" active={payer === 'owner'} onPress={() => setPayer('owner')} />
+        <Chip label={bike.listingId ? `Ижарага берген өнөктөш${bike.ownerName ? ` (${bike.ownerName})` : ''}` : 'Ижарага берген (Jorgo)'} active={payer === 'owner'} onPress={() => setPayer('owner')} />
       </View>
-      {payer === 'owner' && <Text style={styles.small}>Кардарга эч нерсе жазылбайт. Чыгым ремонт эсебинде «ижарага берген» болуп сакталат.</Text>}
+      {payer === 'owner' &&
+        (bike.listingId ? (
+          <Text style={[styles.small, { fontWeight: '800', color: colors.danger }]}>
+            {fmtSom(total)} өнөктөштүн кирешесинен кармалат: ага которула турган суммадан кемийт, өнөктөшкө билдирме барат. Кардарга эч нерсе жазылбайт.
+          </Text>
+        ) : (
+          <Text style={styles.small}>Кардарга эч нерсе жазылбайт. Чыгым ремонт эсебинде «ижарага берген» болуп сакталат.</Text>
+        ))}
       {payer === 'renter' && rent && (
         <View style={styles.payBox}>
           <Text style={styles.small}>Кардардын балансы азыр: {balance == null ? '…' : fmtSom(balance)}</Text>
@@ -212,7 +221,7 @@ export function BikeRepairView({ r, showBike }: { r: BikeRepair; showBike?: bool
       {r.parts.length > 0 && <Text style={styles.small}>🔩 {r.parts.map((p) => `${p.name}${(p.qty ?? 1) > 1 ? ` ×${p.qty}` : ''} — ${fmtSom(lineSum(p))}`).join('; ')}</Text>}
       {r.services.length > 0 && <Text style={styles.small}>🛠 {r.services.map((s) => `${s.name} — ${fmtSom(s.price)}`).join('; ')}</Text>}
       {r.payer === 'owner' ? (
-        <Text style={[styles.small, { fontWeight: '700' }]}>💼 Ижарага берген төлөйт</Text>
+        <Text style={[styles.small, { fontWeight: '700' }]}>{r.listingId ? `💼 Өнөктөштүн кирешесинен кармалды: ${fmtSom(r.deducted || r.total)}` : '💼 Ижарага берген (Jorgo) төлөйт'}</Text>
       ) : (
         <Text style={[styles.small, { fontWeight: '700' }]}>
           👤 Ижара алуучу: {r.renterName || '—'} · төлөдү {fmtSom(r.paidNow)}

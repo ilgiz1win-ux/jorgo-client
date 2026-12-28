@@ -366,6 +366,27 @@ create policy "bike_repairs read" on public.bike_repairs for select to authentic
   exists (select 1 from public.admins a where a.user_id = auth.uid()
     and (a.role in ('all', 'rent') or (a.role = 'branch' and a.branch = bike_repairs.branch))));
 
+-- Өнөктөштүн велосипеди (жарыя) да ремонттолот: «ээси төлөйт» болсо — суммасы өнөктөштүн кирешесинен кармалат
+alter table public.bike_repairs add column if not exists listing_id uuid;
+alter table public.bike_repairs add column if not exists booking_id uuid;
+alter table public.bike_repairs add column if not exists owner_id uuid;
+alter table public.bike_repairs add column if not exists deducted integer not null default 0;
+
+create table if not exists public.partner_deductions (
+  id          uuid primary key default gen_random_uuid(),
+  created_at  timestamptz not null default now(),
+  owner_id    uuid not null references auth.users (id) on delete cascade,
+  listing_id  uuid,
+  repair_id   uuid references public.bike_repairs (id) on delete set null,
+  amount      integer not null check (amount > 0 and amount <= 10000000),
+  note        text not null default '' check (char_length(note) <= 300),
+  created_by  uuid default auth.uid()
+);
+create index if not exists partner_deductions_owner on public.partner_deductions (owner_id, created_at desc);
+alter table public.partner_deductions enable row level security;
+drop policy if exists "deductions read" on public.partner_deductions;
+create policy "deductions read" on public.partner_deductions for select to authenticated using (owner_id = auth.uid() or public.is_admin());
+
 create or replace function public.admin_bike_repair_add(p jsonb)
 returns jsonb
 language plpgsql
@@ -380,10 +401,15 @@ declare
   tot integer := 0;
   payer text := coalesce(p->>'payer', '');
   r public.rental_requests;
+  lst public.listings;
+  bk public.listing_bookings;
+  cust uuid;
+  cust_name text := '';
   paid integer := greatest(coalesce((p->>'paid_now')::integer, 0), 0);
   method text := coalesce(p->>'paid_method', '');
   debt integer := 0;
   rid uuid;
+  bid text := coalesce(p->>'bike_id', '');
   bname text := left(coalesce(p->>'bike_name', ''), 80);
 begin
   select * into me from public.admins where user_id = auth.uid();
@@ -392,6 +418,15 @@ begin
   if br = '' then raise exception 'branch required'; end if;
   if coalesce(trim(p->>'master'), '') = '' then raise exception 'master required'; end if;
   if payer not in ('renter', 'owner') then raise exception 'payer required'; end if;
+
+  -- Өнөктөштүн велосипеди: жарыядан ээсин жана азыркы ижарачыны табабыз
+  if coalesce(p->>'listing_id', '') <> '' then
+    select * into lst from public.listings where id = (p->>'listing_id')::uuid and kind = 'rent';
+    if lst.id is null then raise exception 'listing not found'; end if;
+    bid := 'L:' || lst.id::text;
+    bname := left(lst.title, 80);
+  end if;
+  if bid = '' then raise exception 'bike required'; end if;
 
   -- Саптарды тазалап, сумманы серверде эсептейбиз
   select coalesce(jsonb_agg(jsonb_build_object('name', left(trim(x->>'name'), 80), 'price', greatest(coalesce((x->>'price')::integer, 0), 0),
@@ -404,35 +439,132 @@ begin
   tot := tot + coalesce((select sum((x->>'price')::integer) from jsonb_array_elements(servs) x), 0);
 
   if payer = 'renter' then
-    select * into r from public.rental_requests where bike_id = p->>'bike_id' and status = 'active' order by started_at desc nulls last limit 1;
-    if r.id is null then raise exception 'no active renter'; end if;
+    if lst.id is not null then
+      select * into bk from public.listing_bookings where listing_id = lst.id and status = 'taken' order by started_at desc nulls last limit 1;
+      if bk.id is null then raise exception 'no active renter'; end if;
+      cust := bk.user_id; cust_name := coalesce(nullif(bk.customer_name, ''), (select full_name from public.profiles where id = bk.user_id), '');
+    else
+      select * into r from public.rental_requests where bike_id = bid and status = 'active' order by started_at desc nulls last limit 1;
+      if r.id is null then raise exception 'no active renter'; end if;
+      cust := r.user_id; cust_name := coalesce(r.name, '');
+    end if;
     if paid > tot then paid := tot; end if;
     if paid > 0 and method not in ('cash', 'mbank', 'odengi', 'bank') then raise exception 'paid method required'; end if;
     debt := tot - paid;
-    if debt > 0 and r.user_id is null then raise exception 'renter has no account'; end if;
-    if r.user_id is not null and tot > 0 then
-      insert into public.wallet_tx (user_id, amount, kind, rental_id, note)
-      values (r.user_id, -tot, 'repair', r.id, left('Ремонт: ' || coalesce(nullif(bname, ''), r.bike_name) || ' · ' || br, 200));
+    if debt > 0 and cust is null then raise exception 'renter has no account'; end if;
+    if cust is not null and tot > 0 then
+      insert into public.wallet_tx (user_id, amount, kind, rental_id, booking_id, note)
+      values (cust, -tot, 'repair', r.id, bk.id, left('Ремонт: ' || bname || ' · ' || br, 200));
       if paid > 0 then
-        insert into public.wallet_tx (user_id, amount, kind, rental_id, note)
-        values (r.user_id, paid, 'topup', r.id, left('Ремонт төлөндү · ' || br, 200));
+        insert into public.wallet_tx (user_id, amount, kind, rental_id, booking_id, note)
+        values (cust, paid, 'topup', r.id, bk.id, left('Ремонт төлөндү · ' || br, 200));
       end if;
-      perform public.notify_user(r.user_id, 'Ремонт · ' || coalesce(nullif(bname, ''), r.bike_name),
+      perform public.notify_user(cust, 'Ремонт · ' || bname,
         concat_ws(' · ', tot || ' сом', case when paid > 0 then 'төлөндү: ' || paid || ' сом' end,
-          case when debt > 0 then 'карыз: ' || debt || ' сом' end, 'балансыңыз: ' || public.wallet_balance_of(r.user_id) || ' сом'), 'rent');
+          case when debt > 0 then 'карыз: ' || debt || ' сом' end, 'балансыңыз: ' || public.wallet_balance_of(cust) || ' сом'), 'rent');
     end if;
   else
     paid := 0; method := '';
   end if;
 
   insert into public.bike_repairs (bike_id, bike_name, branch, master, parts, services, total, payer, rental_id, user_id, renter_name,
-    paid_now, paid_method, debt_added, note, created_by, staff)
-  values (p->>'bike_id', bname, br, left(trim(p->>'master'), 80), parts, servs, tot, payer, r.id, r.user_id, coalesce(r.name, ''),
+    paid_now, paid_method, debt_added, note, created_by, staff, listing_id, booking_id, owner_id, deducted)
+  values (bid, bname, br, left(trim(p->>'master'), 80), parts, servs, tot, payer, r.id, cust, cust_name,
     paid, case when paid > 0 then method else '' end, debt, left(coalesce(p->>'note', ''), 500), auth.uid(),
-    coalesce((select email from auth.users where id = auth.uid()), ''))
+    coalesce((select email from auth.users where id = auth.uid()), ''), lst.id, bk.id, lst.user_id,
+    case when payer = 'owner' and lst.id is not null then tot else 0 end)
   returning id into rid;
+
+  -- Ээси төлөйт + өнөктөштүн велосипеди → кирешесинен кармалат
+  if payer = 'owner' and lst.id is not null and tot > 0 then
+    insert into public.partner_deductions (owner_id, listing_id, repair_id, amount, note)
+    values (lst.user_id, lst.id, rid, tot, left('Ремонт: ' || bname || ' · ' || br, 300));
+    perform public.notify_user(lst.user_id, 'Ремонт · ' || bname,
+      tot || ' сом кирешеңизден кармалды · ' || br || ' · «Менин кирешем» бөлүмүндө', 'info');
+  end if;
+
   return jsonb_build_object('id', rid, 'total', tot, 'paid', paid, 'debt', debt,
-    'balance', case when r.user_id is not null then public.wallet_balance_of(r.user_id) end);
+    'deducted', case when payer = 'owner' and lst.id is not null then tot else 0 end,
+    'balance', case when cust is not null then public.wallet_balance_of(cust) end);
 end $$;
 revoke all on function public.admin_bike_repair_add(jsonb) from public, anon;
 grant execute on function public.admin_bike_repair_add(jsonb) to authenticated;
+
+-- Өнөктөштүн отчету: ремонт үчүн кармалгандар кошулду (тиешелүү = киреше − төлөндү − кармалды)
+create or replace function public.partner_report(p_owner uuid default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  o uuid := coalesce(p_owner, auth.uid());
+  m date := date_trunc('month', (now() at time zone 'Asia/Bishkek'))::date;
+begin
+  if o is null or not (o = auth.uid() or public.is_admin()) then raise exception 'forbidden'; end if;
+  return jsonb_build_object(
+    'commission', public.partner_commission(),
+    'bikes', coalesce((
+      select jsonb_agg(x order by x->>'title') from (
+        select jsonb_build_object(
+          'listing_id', l.id, 'title', l.title, 'status', l.status, 'price', l.price, 'period', l.period,
+          'days', count(e.id), 'gross', coalesce(sum(e.gross), 0), 'net', coalesce(sum(e.net), 0),
+          'month_days', count(e.id) filter (where e.day >= m),
+          'month_gross', coalesce(sum(e.gross) filter (where e.day >= m), 0),
+          'month_net', coalesce(sum(e.net) filter (where e.day >= m), 0),
+          'renting', exists (select 1 from public.listing_bookings b where b.listing_id = l.id and b.status = 'taken')
+        ) x
+        from public.listings l left join public.partner_earnings e on e.listing_id = l.id
+        where l.user_id = o and l.kind = 'rent'
+        group by l.id
+      ) s), '[]'::jsonb),
+    'weeks', coalesce((
+      select jsonb_agg(jsonb_build_object('week', w, 'days', days, 'gross', gross, 'commission', com, 'net', net) order by w desc) from (
+        select date_trunc('week', day)::date w, count(*) days, sum(gross) gross, sum(commission) com, sum(net) net
+        from public.partner_earnings where owner_id = o group by 1 order by 1 desc limit 12
+      ) s), '[]'::jsonb),
+    'months', coalesce((
+      select jsonb_agg(jsonb_build_object('month', mo, 'days', days, 'gross', gross, 'commission', com, 'net', net) order by mo desc) from (
+        select date_trunc('month', day)::date mo, count(*) days, sum(gross) gross, sum(commission) com, sum(net) net
+        from public.partner_earnings where owner_id = o group by 1 order by 1 desc limit 12
+      ) s), '[]'::jsonb),
+    'total_net', coalesce((select sum(net) from public.partner_earnings where owner_id = o), 0),
+    'total_paid', coalesce((select sum(amount) from public.partner_payouts where owner_id = o), 0),
+    'total_deducted', coalesce((select sum(amount) from public.partner_deductions where owner_id = o), 0),
+    'deductions', coalesce((
+      select jsonb_agg(jsonb_build_object('id', d.id, 'created_at', d.created_at, 'amount', d.amount, 'note', d.note,
+        'master', br.master, 'branch', br.branch, 'parts', br.parts, 'services', br.services) order by d.created_at desc)
+      from public.partner_deductions d left join public.bike_repairs br on br.id = d.repair_id where d.owner_id = o), '[]'::jsonb),
+    'payouts', coalesce((
+      select jsonb_agg(jsonb_build_object('id', id, 'created_at', created_at, 'amount', amount, 'period_from', period_from, 'period_to', period_to, 'screenshot', screenshot, 'note', note) order by created_at desc)
+      from public.partner_payouts where owner_id = o), '[]'::jsonb)
+  );
+end $$;
+revoke all on function public.partner_report(uuid) from public, anon;
+grant execute on function public.partner_report(uuid) to authenticated;
+
+-- Админ: партнерлор — кармалганы да (жаңы тилке)
+drop function if exists public.admin_partners();
+create or replace function public.admin_partners()
+returns table (owner_id uuid, name text, phone text, bikes bigint, renting bigint, total_net bigint, total_paid bigint, week_net bigint, total_deducted bigint)
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+begin
+  if not public.is_admin() then raise exception 'forbidden'; end if;
+  return query
+  select o.uid, coalesce(p.full_name, ''), coalesce(nullif(p.phone, ''), (select l2.phone from public.listings l2 where l2.user_id = o.uid order by l2.created_at desc limit 1), ''),
+    (select count(*) from public.listings l where l.user_id = o.uid and l.kind = 'rent'),
+    (select count(*) from public.listing_bookings b where b.owner_id = o.uid and b.status = 'taken'),
+    coalesce((select sum(e.net) from public.partner_earnings e where e.owner_id = o.uid), 0)::bigint,
+    coalesce((select sum(x.amount) from public.partner_payouts x where x.owner_id = o.uid), 0)::bigint,
+    coalesce((select sum(e.net) from public.partner_earnings e where e.owner_id = o.uid and e.day >= date_trunc('week', (now() at time zone 'Asia/Bishkek'))::date), 0)::bigint,
+    coalesce((select sum(d.amount) from public.partner_deductions d where d.owner_id = o.uid), 0)::bigint
+  from (select distinct l.user_id uid from public.listings l where l.kind = 'rent') o
+  left join public.profiles p on p.id = o.uid;
+end $$;
+revoke all on function public.admin_partners() from public, anon;
+grant execute on function public.admin_partners() to authenticated;

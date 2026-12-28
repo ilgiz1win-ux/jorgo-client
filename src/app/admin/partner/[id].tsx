@@ -1,11 +1,12 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { PartnerBikeQRCard } from '../../../components/admin/BikeQR';
 import { PartnerBankCard } from '../../../components/rent/PartnerBankCard';
 import { PartnerReportView } from '../../../components/rent/PartnerReportView';
 import { Button, Card } from '../../../components/ui';
 import { colors, radius } from '../../../config/theme';
-import { addPayout, bankLabel, fetchPartnerReport, PartnerBank, PartnerReport } from '../../../lib/partnerEarnings';
+import { addPayout, bankLabel, fetchPartnerReport, PartnerBank, PartnerReport, partnerDue } from '../../../lib/partnerEarnings';
 import { fmtSom, pickReceipt, Receipt } from '../../../lib/wallet';
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -28,13 +29,14 @@ export default function AdminPartner() {
   const [busy, setBusy] = useState(false);
   const [bank, setBank] = useState<PartnerBank | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [qr, setQr] = useState<string | null>(null);
   const wk = lastWeek();
 
   const load = useCallback(() => {
     fetchPartnerReport(String(id)).then(setR).catch((e) => setMsg(e instanceof Error ? e.message : String(e)));
   }, [id]);
   useEffect(load, [load]);
-  const due = r ? r.totalNet - r.totalPaid : 0;
+  const due = r ? partnerDue(r) : 0;
 
   const save = async () => {
     const a = parseInt(amount, 10) || 0;
@@ -59,6 +61,21 @@ export default function AdminPartner() {
     <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40 }} refreshControl={<RefreshControl refreshing={false} onRefresh={load} />}>
       <Stack.Screen options={{ title: 'Партнердун эсеби' }} />
       <PartnerBankCard ownerId={String(id)} admin onLoaded={setBank} />
+      {!!r?.bikes.length && (
+        <Card style={{ gap: 10 }}>
+          <Text style={styles.h}>🏷 Велосипеддердин QR'и</Text>
+          <Text style={styles.sub}>Точкада ремонттоо үчүн. «Ээси төлөйт» деп жазылган ремонт ушул партнердун кирешесинен кармалат.</Text>
+          {r.bikes.map((b) => (
+            <View key={b.listingId} style={{ gap: 8 }}>
+              <Pressable onPress={() => setQr(qr === b.listingId ? null : b.listingId)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }} accessibilityRole="button">
+                <Text style={{ flex: 1, fontWeight: '800', color: colors.text }}>{b.title}</Text>
+                <Text style={{ color: colors.primary, fontWeight: '800' }}>{qr === b.listingId ? 'Жабуу' : 'QR көрсөтүү'}</Text>
+              </Pressable>
+              {qr === b.listingId && <PartnerBikeQRCard listingId={b.listingId} title={b.title} />}
+            </View>
+          ))}
+        </Card>
+      )}
       <Card style={{ gap: 10, borderWidth: 1.5, borderColor: '#BFDBFE' }}>
         <Text style={styles.h}>💸 Төлөм кошуу</Text>
         <Text style={styles.sub}>

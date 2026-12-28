@@ -21,10 +21,15 @@ export const bikeQrText = (b: RentalBike, _e?: Equipment): string => QR_PREFIX +
 const BAT_PREFIX = 'JORGOARENDA:BAT:';
 export const batteryQrText = (no: string): string => BAT_PREFIX + no.trim().toUpperCase();
 
-export type QrTarget = { kind: 'bike' | 'battery'; id: string };
+// Өнөктөштүн велосипеди (жарыя): жарыянын ID'си гана
+const PARTNER_PREFIX = 'JORGOARENDA:PBIKE:';
+export const partnerQrText = (listingId: string): string => PARTNER_PREFIX + listingId;
+
+export type QrTarget = { kind: 'bike' | 'battery' | 'partner'; id: string };
 export const parseQr = (s: string): QrTarget | null => {
   const t = s.trim();
   const u = t.toUpperCase();
+  if (u.startsWith(PARTNER_PREFIX)) return t.slice(PARTNER_PREFIX.length).trim() ? { kind: 'partner', id: t.slice(PARTNER_PREFIX.length).trim().toLowerCase() } : null;
   if (u.startsWith(QR_PREFIX)) return t.slice(QR_PREFIX.length).trim() ? { kind: 'bike', id: t.slice(QR_PREFIX.length).trim() } : null;
   if (u.startsWith(BAT_PREFIX)) return u.slice(BAT_PREFIX.length).trim() ? { kind: 'battery', id: u.slice(BAT_PREFIX.length).trim() } : null;
   return null;
@@ -178,6 +183,18 @@ export function BikeQRCard({ bike, equipment }: { bike: RentalBike; equipment?: 
           {bats.length > 0 && <Button title="Баарын басып чыгаруу" icon="printer" onPress={() => printStickers([bikeSticker, ...bats])} />}
         </View>
       )}
+    </View>
+  );
+}
+
+// Өнөктөштүн велосипединин стикери (ремонт жана текшерүү үчүн)
+export function PartnerBikeQRCard({ listingId, title }: { listingId: string; title: string }) {
+  const k: Sticker = { text: partnerQrText(listingId), title, sub: `Өнөктөш · ${listingId.slice(0, 8)}`, tag: 'Электровелосипед ижарасы' };
+  return (
+    <View style={{ alignItems: 'center', gap: 10 }}>
+      <StickerView k={k} />
+      <Text style={styles.hint}>Велосипедге чаптаңыз. Точкада ремонттогондо ушул QR скандалат.</Text>
+      {Platform.OS === 'web' && <Button title="Басып чыгаруу" icon="printer" variant="outline" onPress={() => printStickers([k])} />}
     </View>
   );
 }

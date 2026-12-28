@@ -11,7 +11,9 @@ import { colors, radius } from '../../config/theme';
 import { useAdminAuth } from '../../context/AdminAuthContext';
 import { useContent } from '../../context/ContentContext';
 import { RENT_MIN_DAYS, RentalBike } from '../../data/rentals';
-import { BikeRepair, fetchBikeRepairs, RepairResult } from '../../lib/bikeRepairs';
+import { BikeRepair, fetchBikeRepairs, partnerBikeId, RepairResult } from '../../lib/bikeRepairs';
+import { fetchListing, Listing } from '../../lib/listings';
+import { Booking, fetchListingBookings } from '../../lib/rentPickup';
 import { EMPTY_EQUIPMENT, Equipment, fetchEquipment } from '../../lib/contentApi';
 import { formatPrice } from '../../lib/format';
 import { fetchRentRequests, RentRequest, ReturnResult } from '../../lib/rentRequests';
@@ -43,7 +45,28 @@ export default function AdminScan() {
   const [msg, setMsg] = useState<string | null>(null);
   // Батарея скандалса
   const [bat, setBat] = useState<null | { no: string; on: { bike: RentalBike; slot: number }[]; rent: RentRequest | null; history: RentRequest[] }>(null);
+  // Өнөктөштүн велосипеди скандалса
+  const [pb, setPb] = useState<null | { listing: Listing; booking: Booking | null }>(null);
   const last = useRef('');
+
+  const openPartner = async (listingId: string) => {
+    setMsg(null);
+    const l = await fetchListing(listingId).catch(() => null);
+    if (!l || l.kind !== 'rent') {
+      setMsg('Мындай өнөктөш велосипеди табылган жок');
+      return;
+    }
+    setScanning(false);
+    setBike(null);
+    setBat(null);
+    setRepairing(false);
+    setRepairDone(null);
+    setBalance(null);
+    const bk = (await fetchListingBookings(l.id).catch(() => [] as Booking[])).find((b) => b.status === 'taken') ?? null;
+    setPb({ listing: l, booking: bk });
+    fetchBikeRepairs({ bikeId: partnerBikeId(l.id) }).then(setRepairs).catch(() => setRepairs([]));
+    if (bk?.userId) balanceOf(bk.userId).then(setBalance).catch(() => setBalance(null));
+  };
 
   const open = async (id: string, fresh?: RentalBike) => {
     const b = fresh ?? rentals.find((x) => x.id === id);
@@ -93,6 +116,7 @@ export default function AdminScan() {
     const q = parseQr(text);
     if (q?.kind === 'bike') open(q.id);
     else if (q?.kind === 'battery') openBattery(q.id);
+    else if (q?.kind === 'partner') openPartner(q.id);
     else setMsg('Бул Jorgoarenda QR коду эмес');
   };
 
@@ -100,8 +124,9 @@ export default function AdminScan() {
   const openManual = () => {
     const t = manual.trim();
     const q = parseQr(t);
-    if (q) return q.kind === 'bike' ? open(q.id) : openBattery(q.id);
+    if (q) return q.kind === 'bike' ? open(q.id) : q.kind === 'partner' ? openPartner(q.id) : openBattery(q.id);
     if (rentals.some((b) => b.id === t)) return open(t);
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(t)) return openPartner(t.toLowerCase());
     openBattery(t);
   };
 
@@ -110,6 +135,7 @@ export default function AdminScan() {
   }, [scanning]);
 
   const again = () => {
+    setPb(null);
     setBike(null);
     setBat(null);
     setDone(null);
@@ -131,7 +157,7 @@ export default function AdminScan() {
 
   return (
     <ScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
-      {!bike && !bat && (
+      {!bike && !bat && !pb && (
         <>
           <Text style={styles.hint}>Велосипеддеги же батареядагы Jorgoarenda QR'ин камерага тууралаңыз. Маалымат админге гана көрүнөт.</Text>
           <QRScanner onCode={onCode} active={scanning} />
@@ -140,6 +166,66 @@ export default function AdminScan() {
             <Field label="Же велосипеддин ID'си / батареянын номери" value={manual} onChangeText={setManual} placeholder="rent-... же B-007" autoCapitalize="none" />
             <Button title="Ачуу" icon="magnify" variant="outline" disabled={manual.trim().length < 3} onPress={openManual} />
           </Card>
+        </>
+      )}
+
+      {pb && (
+        <>
+          <Card style={{ gap: 10 }}>
+            <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
+              <View style={styles.thumb}>
+                {pb.listing.photos[0] ? <Image source={{ uri: pb.listing.photos[0] }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : <MaterialCommunityIcons name="bicycle-electric" size={34} color={colors.primary} />}
+              </View>
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text style={styles.name}>{pb.listing.title}</Text>
+                <Text style={[styles.badge, pb.booking ? styles.busy : styles.free]}>{pb.booking ? 'Ижарада' : 'Бош'}</Text>
+              </View>
+            </View>
+            {row('Ээси', 'Өнөктөш')}
+            {row('Ээсинин телефону', pb.listing.phone)}
+            {row('Баасы', `${formatPrice(pb.listing.price)}${pb.listing.period === 'day' ? ' / күн' : pb.listing.period === 'week' ? ' / жума' : pb.listing.period === 'month' ? ' / ай' : ''}`)}
+            {pb.booking && row('Кардар', pb.booking.customerName)}
+            {pb.booking && row('Кардардын телефону', pb.booking.customerPhone)}
+            {pb.booking && row('Кардардын балансы', balance == null ? '…' : fmtSom(balance), balance != null && balance < 0)}
+          </Card>
+
+          {repairDone && (
+            <Card style={{ gap: 4, backgroundColor: colors.primarySoft }}>
+              <Text style={[styles.h, { color: colors.primary }]}>✅ Ремонт сакталды: {fmtSom(repairDone.total)}</Text>
+              {repairDone.deducted > 0 && <Text style={{ fontWeight: '800', color: colors.danger }}>Өнөктөштүн кирешесинен кармалды: {fmtSom(repairDone.deducted)}</Text>}
+              {(repairDone.paid > 0 || repairDone.debt > 0) && (
+                <Text style={styles.small}>
+                  Кардар төлөдү: {fmtSom(repairDone.paid)}
+                  {repairDone.debt > 0 ? ` · Карызга жазылды: ${fmtSom(repairDone.debt)}` : ''}
+                </Text>
+              )}
+            </Card>
+          )}
+
+          <Card style={{ gap: 10, borderWidth: repairing ? 2 : 0, borderColor: '#9A3412' }}>
+            {!repairing ? (
+              <>
+                <Text style={styles.h}>🔧 Ремонт ({repairs.length})</Text>
+                <Button title="Ремонт жазуу" icon="wrench" onPress={() => (setRepairDone(null), setRepairing(true))} />
+                {repairs.length === 0 && <Text style={styles.hint}>Бул велосипед мурун ремонттолгон эмес</Text>}
+                {repairs.map((x) => (
+                  <BikeRepairView key={x.id} r={x} />
+                ))}
+              </>
+            ) : (
+              <BikeRepairForm
+                bike={{ id: partnerBikeId(pb.listing.id), name: pb.listing.title, listingId: pb.listing.id, ownerId: pb.listing.userId }}
+                rent={pb.booking ? { name: pb.booking.customerName || 'Кардар', userId: pb.booking.userId } : null}
+                balance={balance}
+                onCancel={() => setRepairing(false)}
+                onDone={async (res) => {
+                  await openPartner(pb.listing.id);
+                  setRepairDone(res);
+                }}
+              />
+            )}
+          </Card>
+          <Button title="Кийинки велосипедди скандоо" icon="qrcode-scan" onPress={again} />
         </>
       )}
 

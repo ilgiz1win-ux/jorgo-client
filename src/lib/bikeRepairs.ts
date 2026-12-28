@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { fetchListingBookings } from './rentPickup';
 import { fetchRentRequests } from './rentRequests';
 import { supabase } from './supabase';
 import { localBalanceOf, localWalletAdd } from './wallet';
@@ -35,10 +36,15 @@ export type BikeRepair = {
   debtAdded: number;
   note: string;
   staff: string;
+  listingId?: string;
+  deducted: number;
 };
 
 export type RepairInput = {
   bikeId: string;
+  // Өнөктөштүн велосипеди болсо — жарыянын ID'си жана ээси (демо үчүн)
+  listingId?: string;
+  ownerId?: string;
   bikeName: string;
   branch: string;
   master: string;
@@ -49,7 +55,10 @@ export type RepairInput = {
   paidMethod: RepairPayMethod | '';
   note: string;
 };
-export type RepairResult = { id: string; total: number; paid: number; debt: number; balance: number | null };
+export type RepairResult = { id: string; total: number; paid: number; debt: number; deducted: number; balance: number | null };
+
+// Өнөктөштүн велосипединин ремонт тарыхындагы ID'си
+export const partnerBikeId = (listingId: string) => 'L:' + listingId;
 
 export const lineSum = (l: RepairLine) => Math.max(0, l.price) * Math.max(1, l.qty ?? 1);
 export const repairTotal = (parts: RepairLine[], services: RepairLine[]) => parts.reduce((s, l) => s + lineSum(l), 0) + services.reduce((s, l) => s + Math.max(0, l.price), 0);
@@ -76,6 +85,8 @@ type Row = {
   debt_added: number;
   note: string;
   staff: string;
+  listing_id: string | null;
+  deducted: number | null;
 };
 const fromRow = (r: Row): BikeRepair => ({
   id: r.id,
@@ -96,6 +107,8 @@ const fromRow = (r: Row): BikeRepair => ({
   debtAdded: r.debt_added ?? 0,
   note: r.note ?? '',
   staff: r.staff ?? '',
+  listingId: r.listing_id ?? undefined,
+  deducted: r.deducted ?? 0,
 });
 
 const LOCAL = 'jorgo.local.bikeRepairs';
@@ -114,7 +127,12 @@ export async function addBikeRepair(d: RepairInput): Promise<RepairResult> {
   const services = clean(d.services).map(({ name, price }) => ({ name, price }));
   if (!supabase) {
     const total = repairTotal(parts, services);
-    const rent = d.payer === 'renter' ? (await fetchRentRequests()).find((r) => r.bikeId === d.bikeId && r.status === 'active') : undefined;
+    const rent =
+      d.payer !== 'renter'
+        ? undefined
+        : d.listingId
+          ? (await fetchListingBookings(d.listingId)).filter((b) => b.status === 'taken').map((b) => ({ id: b.id, userId: b.userId, name: b.customerName }))[0]
+          : (await fetchRentRequests()).find((r) => r.bikeId === d.bikeId && r.status === 'active');
     if (d.payer === 'renter' && !rent) throw new Error('no active renter');
     const paid = d.payer === 'renter' ? Math.min(total, Math.max(0, d.paidNow)) : 0;
     const debt = d.payer === 'renter' ? total - paid : 0;
@@ -143,13 +161,22 @@ export async function addBikeRepair(d: RepairInput): Promise<RepairResult> {
       debtAdded: debt,
       note: d.note.trim(),
       staff: 'Демо админ',
+      listingId: d.listingId,
+      deducted: d.payer === 'owner' && d.listingId ? total : 0,
     };
     await AsyncStorage.setItem(LOCAL, JSON.stringify([rec, ...(await readLocal())])).catch(() => {});
-    return { id: rec.id, total, paid, debt, balance };
+    if (rec.deducted > 0 && d.ownerId) {
+      const k = 'jorgo.local.partnerDeductions';
+      const old = JSON.parse((await AsyncStorage.getItem(k).catch(() => null)) ?? '[]');
+      const ded = { id: rec.id, createdAt: rec.createdAt, ownerId: d.ownerId, amount: total, note: `Ремонт: ${d.bikeName} · ${d.branch}`, master: rec.master, branch: rec.branch, parts, services };
+      await AsyncStorage.setItem(k, JSON.stringify([ded, ...old])).catch(() => {});
+    }
+    return { id: rec.id, total, paid, debt, deducted: rec.deducted, balance };
   }
   const { data, error } = await supabase.rpc('admin_bike_repair_add', {
     p: {
       bike_id: d.bikeId,
+      listing_id: d.listingId,
       bike_name: d.bikeName,
       branch: d.branch,
       master: d.master.trim(),
@@ -162,8 +189,8 @@ export async function addBikeRepair(d: RepairInput): Promise<RepairResult> {
     },
   });
   if (error) throw error;
-  const o = (data ?? {}) as { id?: string; total?: number; paid?: number; debt?: number; balance?: number | null };
-  return { id: o.id ?? '', total: o.total ?? 0, paid: o.paid ?? 0, debt: o.debt ?? 0, balance: o.balance ?? null };
+  const o = (data ?? {}) as { id?: string; total?: number; paid?: number; debt?: number; deducted?: number; balance?: number | null };
+  return { id: o.id ?? '', total: o.total ?? 0, paid: o.paid ?? 0, debt: o.debt ?? 0, deducted: o.deducted ?? 0, balance: o.balance ?? null };
 }
 
 // Тарых: бир велосипеддики же баары (мөөнөт боюнча). Точка — өз точкасыныкын гана көрөт (RLS).
