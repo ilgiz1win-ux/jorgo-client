@@ -18,7 +18,7 @@ function RootStack() {
   const { t } = useT();
   // Логотип экраны кардарлар үчүн гана, админ панелде көрсөтүлбөйт
   const path = usePathname();
-  const isClient = useRef(APP_VARIANT === 'client' && !path.startsWith('/admin') && !path.startsWith('/screen')).current;
+  const isClient = useRef(APP_VARIANT === 'client' && !path.startsWith('/admin') && !path.startsWith('/screen') && !path.startsWith('/queue')).current;
   const showSplash = isClient;
   // Статистика: колдонмо ачылды (админ панелди эсептебейбиз)
   useEffect(() => {
@@ -63,6 +63,7 @@ function RootStack() {
         <Stack.Screen name="sell/new" options={{ title: t('ls.new') }} />
         <Stack.Screen name="sell/[id]" options={{ title: t('ls.title') }} />
         <Stack.Screen name="admin" options={{ headerShown: false }} />
+        <Stack.Screen name="queue" options={{ title: 'Кезек' }} />
         <Stack.Screen name="screen" options={{ headerShown: false, title: 'Jorgo · экран' }} />
       </Stack>
       {showSplash && <SplashIntro />}

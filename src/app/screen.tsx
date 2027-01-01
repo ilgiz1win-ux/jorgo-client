@@ -9,6 +9,7 @@ import { useContent } from '../context/ContentContext';
 import type { Product, Promo } from '../data/products';
 import { formatPrice } from '../lib/format';
 import { hhmm } from '../lib/masterWork';
+import { beep, fetchQueueBoard, QBoard } from '../lib/queue';
 import { BoardMaster, fetchBoard } from '../lib/screen';
 
 // Точкадагы экран (телевизор / планшет): ким жумушта, бүгүн канча иштеди, акциялар жана товарлардын баалары.
@@ -147,6 +148,30 @@ export default function BranchScreen() {
       .catch(() => {});
   }, []);
 
+  // Кезек: 5 секунд сайын; жаңы номер чакырылса — үн жана жарык
+  const [queue, setQueue] = useState<QBoard | null>(null);
+  const [flash, setFlash] = useState(false);
+  const lastCall = useRef<string | null>(null);
+  useEffect(() => {
+    if (!branch) return;
+    const load = () =>
+      fetchQueueBoard(branch === ALL ? '' : branch)
+        .then((q) => {
+          const top = q.called[0] ? `${q.called[0].number}@${q.called[0].calledAt}` : null;
+          if (top && lastCall.current !== null && top !== lastCall.current) {
+            beep();
+            setFlash(true);
+            setTimeout(() => setFlash(false), 6000);
+          }
+          lastCall.current = top ?? '';
+          setQueue(q);
+        })
+        .catch(() => {});
+    load();
+    const t = setInterval(load, 5000);
+    return () => clearInterval(t);
+  }, [branch]);
+
   const [isFull, setIsFull] = useState(false);
   const goFull = () => {
     if (Platform.OS !== 'web') return;
@@ -245,6 +270,28 @@ export default function BranchScreen() {
           )}
         </View>
 
+        <View style={{ flex: 1, gap: 16 * k }}>
+        {/* Кезек */}
+        {queue && (queue.called.length > 0 || queue.waiting > 0) && (
+          <View style={[styles.queue, { padding: 14 * k, gap: 16 * k }, flash && styles.queueFlash]}>
+            <View style={{ flex: 1, gap: 6 * k }}>
+              <Text style={[styles.dim, { fontSize: 16 * k, fontWeight: '800' }]}>🔔 КАБЫЛ АЛУУДА</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 * k }}>
+                {queue.called.length === 0 && <Text style={[styles.dim, { fontSize: 20 * k }]}>—</Text>}
+                {queue.called.slice(0, wide ? 4 : 3).map((c, i) => (
+                  <View key={c.number} style={[styles.qCall, { paddingHorizontal: 14 * k, paddingVertical: 6 * k }, i === 0 && { backgroundColor: '#15803D' }]}>
+                    <Text style={[styles.qNum, { fontSize: (i === 0 ? 46 : 30) * k }]}>{c.number}</Text>
+                    <Text style={[styles.qTo, { fontSize: (i === 0 ? 20 : 15) * k }]}>→ {c.masterName}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+            <View style={{ alignItems: 'flex-end', gap: 4 * k }}>
+              <Text style={[styles.dim, { fontSize: 15 * k, fontWeight: '800' }]}>КҮТҮП ЖАТАТ: {queue.waiting}</Text>
+              {queue.next.length > 0 && <Text style={[styles.qNext, { fontSize: 22 * k }]}>{queue.next.slice(0, 5).join('  ')}</Text>}
+            </View>
+          </View>
+        )}
         {/* Акциялар жана баалар */}
         <Animated.View style={[styles.show, { opacity: fade }]}>
           {!slide && <Text style={[styles.dim, { fontSize: 20 * k, textAlign: 'center' }]}>Акциялар жана товарлар жүктөлүүдө…</Text>}
@@ -258,6 +305,7 @@ export default function BranchScreen() {
             </View>
           )}
         </Animated.View>
+        </View>
       </View>
     </View>
   );
@@ -340,6 +388,12 @@ const styles = StyleSheet.create({
   pName: { color: '#111827', fontWeight: '800' },
   price: { color: '#15803D', fontWeight: '900' },
   old: { color: '#9CA3AF', textDecorationLine: 'line-through', fontWeight: '700' },
+  queue: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#111C17', borderRadius: 18, borderWidth: 2, borderColor: '#14532D' },
+  queueFlash: { borderColor: '#FACC15', backgroundColor: '#1F2A10' },
+  qCall: { flexDirection: 'row', alignItems: 'baseline', gap: 8, backgroundColor: '#1A2821', borderRadius: 12 },
+  qNum: { color: '#fff', fontWeight: '900', fontVariant: ['tabular-nums'] },
+  qTo: { color: '#BBF7D0', fontWeight: '800' },
+  qNext: { color: '#fff', fontWeight: '900', fontVariant: ['tabular-nums'] },
   dots: { position: 'absolute', left: 0, right: 0, bottom: 12, flexDirection: 'row', gap: 6, justifyContent: 'center' },
   dot: { backgroundColor: '#374151' },
   pick: { alignItems: 'center', gap: 14, padding: 30 },

@@ -10,6 +10,7 @@ import { BikeRepair, fetchBikeRepairs } from '../../lib/bikeRepairs';
 import { formatPrice } from '../../lib/format';
 import { ShiftCalendar } from './ShiftCalendar';
 import { DayJobs } from './MasterJobs';
+import { QueueControl } from './QueueControl';
 import { fetchJobs, MasterJob } from '../../lib/masterJobs';
 import type { AdminMaster } from '../../lib/masterLogins';
 import { bishkekDay, fetchMasterPays, fetchPayouts, fetchShifts, hhmm, MasterPay, MasterPayout, MasterShift, payOf, shiftsOfDay, saveMyPay, setMyOutcall, shiftEnd, shiftStart, workOf } from '../../lib/masterWork';
@@ -143,6 +144,8 @@ export function MasterWork({ me, actions, embedded }: { me: AdminMaster | null; 
           </>
         )}
       </Card>
+
+      <QueueControl master={{ id: me.id, name: me.name, branch: me.branch }} />
 
       {/* Выезд */}
       <Card style={[styles.box, { borderColor: outcall ? '#2563EB' : colors.border }]}>
