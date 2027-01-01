@@ -3,6 +3,7 @@ import { Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-nat
 import { colors, radius } from '../../config/theme';
 import { addOffline, Called, callNext, fetchLeftToday, fetchQueueBoard, LEFT_REASONS, LeftRow, markLeft, MAX_ACTIVE, myActive, phoneOk, Q_SERVICES, QBoard, QService, QSet, qServiceLabel, setTicket, sourceIcon } from '../../lib/queue';
 import { Button, Card, Chip } from '../ui';
+import { ReadyList } from './ReadyList';
 
 const ST: Record<string, { t: string; bg: string; c: string }> = {
   called: { t: '🔔 Чакырылды — келе жатат', bg: '#DCFCE7', c: colors.success },
@@ -15,6 +16,7 @@ export function QueueControl({ master }: { master: { id: string; name: string; b
   const [board, setBoard] = useState<QBoard | null>(null);
   const [mine, setMine] = useState<Called[]>([]);
   const [busy, setBusy] = useState(false);
+  const [tick, setTick] = useState(0);
   const [msg, setMsg] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [svc, setSvc] = useState<QService>('repair');
@@ -46,6 +48,7 @@ export function QueueControl({ master }: { master: { id: string; name: string; b
       setMsg(e instanceof Error ? e.message : 'Ката');
     }
     setBusy(false);
+    setTick((x) => x + 1);
     load();
   };
   if (!master.branch) return null;
@@ -54,6 +57,7 @@ export function QueueControl({ master }: { master: { id: string; name: string; b
   const set = (id: string, s: QSet) => run(() => setTicket(id, s));
 
   return (
+    <>
     <Card style={{ gap: 10 }}>
       <Text style={styles.h}>
         🎫 Кезек · 📍 {master.branch} · сизде {mine.length}/{MAX_ACTIVE}
@@ -84,7 +88,8 @@ export function QueueControl({ master }: { master: { id: string; name: string; b
               {c.status === 'called' && <Button title="Келди — иш башталды" icon="wrench" onPress={() => set(c.id, 'serving')} disabled={busy} style={styles.b2} />}
               {c.status === 'serving' && <Button title="⏸ Жооп күтөм" variant="outline" onPress={() => set(c.id, 'hold')} disabled={busy} style={styles.b2} />}
               {c.status === 'hold' && <Button title="▶ Жооп келди — улантуу" onPress={() => set(c.id, 'serving')} disabled={busy} style={styles.b2} />}
-              {c.status !== 'called' && <Button title="✅ Бүттү" onPress={() => set(c.id, 'done')} disabled={busy} style={styles.b2} />}
+              {c.status !== 'called' && <Button title="✅ Оңдоо даяр — алып кетсин" onPress={() => set(c.id, 'ready')} disabled={busy} style={styles.b2} />}
+              {c.status !== 'called' && <Button title="Бүттү, ошол замат алып кетти" variant="outline" onPress={() => set(c.id, 'done')} disabled={busy} style={styles.b2} />}
               {c.status === 'called' && <Button title="Кайра чакыруу" variant="outline" onPress={() => set(c.id, 'called')} disabled={busy} style={styles.b2} />}
               {c.status === 'called' && <Button title="Келген жок" variant="outline" onPress={() => set(c.id, 'skipped')} disabled={busy} style={styles.b2} />}
               {leaving !== c.id && <Button title="🚲 Оңдотпой алып кетти" variant="outline" onPress={() => { setLeaving(c.id); setReason(''); }} disabled={busy} style={styles.b2} />}
@@ -200,6 +205,8 @@ export function QueueControl({ master }: { master: { id: string; name: string; b
       )}
       {!!msg && <Text style={{ color: colors.danger, fontWeight: '700' }}>{msg}</Text>}
     </Card>
+    <ReadyList branch={master.branch} tick={tick} />
+    </>
   );
 }
 

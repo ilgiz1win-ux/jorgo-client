@@ -24,7 +24,7 @@ export function QueueHomeCard() {
       };
     }, []),
   );
-  const called = t?.status === 'called' || t?.status === 'serving' || t?.status === 'hold';
+  const called = t?.status === 'called' || t?.status === 'serving' || t?.status === 'hold' || t?.status === 'ready';
   return (
     <Pressable onPress={() => router.push('/queue')} style={[styles.card, t && styles.active, called && styles.called]} accessibilityRole="button">
       <MaterialCommunityIcons name="ticket-confirmation" size={30} color={called ? colors.success : colors.primary} />
@@ -34,7 +34,7 @@ export function QueueHomeCard() {
             <Text style={styles.h}>
               Номериңиз: <Text style={{ color: called ? colors.success : colors.primary }}>{t.number}</Text>
             </Text>
-            <Text style={styles.sub}>{t.status === 'hold' ? `⏸ Мастер ${t.masterName} жообуңузду күтүп жатат` : t.status === 'serving' ? `🔧 Ишиңиз жасалып жатат${t.masterName ? ` · ${t.masterName}` : ''}` : called ? `🔔 Кезегиңиз келди${t.masterName ? ` · ${t.masterName}` : ''}` : t.ahead === 0 ? 'Сиз кийинкисиз' : `Алдыңызда ${t.ahead} адам · ${t.branch}`}</Text>
+            <Text style={styles.sub}>{t.status === 'ready' ? (t.fee ? `✅ Даяр · сактоо акысы ${t.fee} сом` : '✅ Велосипедиңиз даяр — алып кетиңиз') : t.status === 'hold' ? `⏸ Мастер ${t.masterName} жообуңузду күтүп жатат` : t.status === 'serving' ? `🔧 Ишиңиз жасалып жатат${t.masterName ? ` · ${t.masterName}` : ''}` : called ? `🔔 Кезегиңиз келди${t.masterName ? ` · ${t.masterName}` : ''}` : t.ahead === 0 ? 'Сиз кийинкисиз' : `Алдыңызда ${t.ahead} адам · ${t.branch}`}</Text>
           </>
         ) : (
           <>

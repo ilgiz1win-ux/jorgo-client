@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { MasterPayEdit, MasterPayView } from '../../components/admin/MasterPayBox';
 import { ScreenLinks } from '../../components/admin/ScreenLinks';
+import { ReadyList } from '../../components/master/ReadyList';
 import { ShiftCalendar } from '../../components/master/ShiftCalendar';
 import { DayJobs } from '../../components/master/MasterJobs';
 import { daySum, fetchJobs, MasterJob } from '../../lib/masterJobs';
@@ -101,6 +102,7 @@ export default function MasterWork() {
       </View>
 
       <ScreenLinks />
+      <ReadyList branch="" admin />
       {list.length === 0 && <Text style={styles.muted}>Мастер жок — «Мастерлер» бөлүмүнөн кошуңуз.</Text>}
       {list.map((m) => (
         <MasterCard

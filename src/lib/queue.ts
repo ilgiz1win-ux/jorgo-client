@@ -5,7 +5,7 @@ import { supabase } from './supabase';
 // 053: электрондук кезек. Номер ар бир точкада күн сайын 101'ден башталат.
 // 20:00дө кезек жабылат: күтүп жаткандар эртеңкиге ошол эле номери менен жылат.
 export type QService = 'repair' | 'parts' | 'rent' | 'other';
-export type QStatus = 'waiting' | 'called' | 'serving' | 'hold' | 'done' | 'left' | 'skipped' | 'cancelled';
+export type QStatus = 'waiting' | 'called' | 'serving' | 'hold' | 'ready' | 'done' | 'left' | 'skipped' | 'cancelled';
 // online — колдонмодон; offline — точкадагы планшеттен же мастер кошкон
 export type QSource = 'online' | 'offline';
 export const sourceIcon = (s?: QSource) => (s === 'offline' ? '🏪' : '📱');
@@ -32,14 +32,19 @@ export type Ticket = {
   today?: string;
   closed?: boolean;
   closeHour?: number;
+  readyAt?: string | null;
+  freeUntil?: string | null;
+  fee?: number;
+  perDay?: number;
+  storageFee?: number;
   ahead: number;
 };
 export type QBoardItem = { number: number; service: QService; note: string; source: QSource };
-export type QBoard = { called: (QBoardItem & { masterName: string; calledAt: string; status: 'called' | 'serving' | 'hold' })[]; waiting: number; next: QBoardItem[]; done: number; left?: number; closed: boolean; closeHour: number };
+export type QBoard = { called: (QBoardItem & { masterName: string; calledAt: string; status: 'called' | 'serving' | 'hold' })[]; waiting: number; next: QBoardItem[]; done: number; left?: number; ready?: number[]; closed: boolean; closeHour: number };
 export type Called = { id: string; number: number; service: QService; name: string; note: string; source: QSource; status: QStatus; phone: string; calledAt?: string };
 export const MAX_ACTIVE = 3;
 export const ACTIVE: QStatus[] = ['called', 'serving', 'hold'];
-const isOpen = (s: QStatus) => s === 'waiting' || ACTIVE.includes(s);
+const isOpen = (s: QStatus) => s === 'waiting' || s === 'ready' || ACTIVE.includes(s);
 export const isOpenTicket = isOpen;
 
 type LT = Ticket & { name: string; phone: string; leftReason?: string; doneAt?: string; userId?: string; masterId?: string; createdAt: string };
@@ -125,7 +130,7 @@ export async function takeTicket(
   let r: { id: string; number: number; ahead: number; day: string };
   if (!supabase) {
     const all = await localAll();
-    const mine = opts.userId ? all.find((t) => t.userId === opts.userId && t.branch === branch && isOpen(t.status)) : undefined;
+    const mine = opts.userId ? all.find((t) => t.userId === opts.userId && t.branch === branch && t.status !== 'ready' && isOpen(t.status)) : undefined;
     const t = mine ?? (await newLocal(all, branch, service, name, note, phone, source, opts.userId));
     r = { id: t.id, number: t.number, ahead: aheadOf(all, t), day: t.day };
   } else {
@@ -141,7 +146,8 @@ export async function fetchTicket(id: string): Promise<Ticket | null> {
   if (!supabase) {
     const all = await localAll();
     const t = all.find((x) => x.id === id);
-    return t ? { ...t, ahead: aheadOf(all, t), today: bishkekDay(), closed: await localClosed(), closeHour: CLOSE_HOUR } : null;
+    const cfg = await getStorageCfg();
+    return t ? { ...t, ahead: aheadOf(all, t), today: bishkekDay(), closed: await localClosed(), closeHour: CLOSE_HOUR, ...storageInfo(t.readyAt, cfg) } : null;
   }
   const { data, error } = await supabase.rpc('queue_ticket', { p_id: id });
   if (error) fail(error.message);
@@ -175,6 +181,7 @@ export async function fetchQueueBoard(branch: string): Promise<QBoard> {
       next: l.filter((t) => t.status === 'waiting' && t.day === d).sort((a, b) => a.number - b.number).slice(0, 12).map(item),
       done: l.filter((t) => t.status === 'done' && t.day === bishkekDay()).length,
       left: l.filter((t) => t.status === 'left' && t.day === bishkekDay()).length,
+      ready: l.filter((t) => t.status === 'ready').map((t) => t.number).sort((a, b) => a - b).slice(0, 20),
       closed: await localClosed(),
       closeHour: CLOSE_HOUR,
     };
@@ -201,12 +208,12 @@ export async function callNext(branch: string, master: { id: string; name: strin
   if (error) fail(error.message);
   return (data as { id: string; number: number } | null) ?? null;
 }
-export type QSet = 'done' | 'skipped' | 'called' | 'serving' | 'hold';
+export type QSet = 'done' | 'skipped' | 'called' | 'serving' | 'hold' | 'ready';
 export async function setTicket(id: string, status: QSet): Promise<void> {
   if (!supabase) {
     const all = await localAll();
     const now = new Date().toISOString();
-    return write(L_Q, all.map((t) => (t.id === id ? { ...t, status, calledAt: status === 'called' ? now : t.calledAt } : t)));
+    return write(L_Q, all.map((t) => (t.id === id ? { ...t, status, calledAt: status === 'called' ? now : t.calledAt, readyAt: status === 'ready' ? now : t.readyAt } : t)));
   }
   const { error } = await supabase.rpc('queue_set', { p_id: id, p_status: status });
   if (error) fail(error.message);
@@ -228,6 +235,67 @@ export async function myActive(masterId: string): Promise<Called[]> {
     .limit(MAX_ACTIVE + 2);
   return (data ?? []) as Called[];
 }
+
+// ---- Оңдоо даяр: 7 күн акысыз сактоо, андан кийин күнүнө акы ----
+export type StorageCfg = { freeDays: number; perDay: number };
+export const DEFAULT_STORAGE: StorageCfg = { freeDays: 7, perDay: 100 };
+const normStorage = (c?: Partial<StorageCfg> | null): StorageCfg => ({
+  freeDays: Math.min(60, Math.max(1, Math.round(Number(c?.freeDays) || DEFAULT_STORAGE.freeDays))),
+  perDay: Math.min(100000, Math.max(0, Math.round(Number(c?.perDay ?? DEFAULT_STORAGE.perDay)))),
+});
+export async function getStorageCfg(): Promise<StorageCfg> {
+  if (!supabase) return normStorage(await read<StorageCfg | null>('jorgo.local.queueStorage', null));
+  const { data } = await supabase.from('settings').select('value').eq('key', 'queueStorage').maybeSingle();
+  return normStorage(data?.value as StorageCfg | null);
+}
+export async function saveStorageCfg(c: StorageCfg): Promise<void> {
+  const v = normStorage(c);
+  if (!supabase) return write('jorgo.local.queueStorage', v);
+  const { error } = await supabase.from('settings').upsert({ key: 'queueStorage', value: v });
+  if (error) throw error;
+}
+const DAY = 86400000;
+function storageInfo(readyAt: string | null | undefined, cfg: StorageCfg) {
+  if (!readyAt) return { readyAt: null, freeUntil: null, fee: 0, perDay: cfg.perDay };
+  const days = Math.floor((Date.now() - Date.parse(readyAt)) / DAY);
+  return { readyAt, freeUntil: new Date(Date.parse(readyAt) + cfg.freeDays * DAY).toISOString(), fee: Math.max(0, days - cfg.freeDays) * cfg.perDay, perDay: cfg.perDay };
+}
+export type ReadyRow = { id: string; number: number; branch: string; service: QService; note: string; name: string; phone: string; masterName: string; readyAt: string; freeUntil: string; fee: number };
+export async function fetchReadyList(branch: string): Promise<ReadyRow[]> {
+  if (!supabase) {
+    const cfg = await getStorageCfg();
+    return (await localAll())
+      .filter((t) => t.status === 'ready' && (!branch || t.branch === branch))
+      .sort((a, b) => (a.readyAt ?? '').localeCompare(b.readyAt ?? ''))
+      .map((t) => {
+        const s = storageInfo(t.readyAt, cfg);
+        return { id: t.id, number: t.number, branch: t.branch, service: t.service, note: t.note ?? '', name: t.name, phone: t.phone ?? '', masterName: t.masterName, readyAt: s.readyAt ?? '', freeUntil: s.freeUntil ?? '', fee: s.fee };
+      });
+  }
+  const { data, error } = await supabase.rpc('queue_ready_list', { p_branch: branch });
+  if (error) fail(error.message);
+  return (data ?? []) as ReadyRow[];
+}
+// Кардар алып кетти → акы кайтарылат (Jorgo кассасына)
+export async function pickup(id: string): Promise<number> {
+  if (!supabase) {
+    const all = await localAll();
+    const t = all.find((x) => x.id === id && x.status === 'ready');
+    if (!t) fail('bad_status');
+    const fee = storageInfo(t!.readyAt, await getStorageCfg()).fee;
+    Object.assign(t!, { status: 'done', storageFee: fee, doneAt: new Date().toISOString() });
+    await write(L_Q, all);
+    return fee;
+  }
+  const { data, error } = await supabase.rpc('queue_pickup', { p_id: id });
+  if (error) fail(error.message);
+  return (data as number) ?? 0;
+}
+export const shortDate = (iso?: string | null) => {
+  if (!iso) return '';
+  const d = new Date(Date.parse(iso) + 6 * 3600000);
+  return `${String(d.getUTCDate()).padStart(2, '0')}.${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+};
 
 // Кардар оңдотпой алып кетти
 export const LEFT_REASONS = ['Кымбат болду', 'Запчасть жок', 'Ойлонуп көрөт', 'Көп убакыт кетет', 'Башка жерде жасатат'];

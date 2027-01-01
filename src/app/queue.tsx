@@ -6,7 +6,7 @@ import { colors, radius } from '../config/theme';
 import { useAccount } from '../context/AccountContext';
 import { useContent } from '../context/ContentContext';
 import { bishkekDay } from '../lib/masterWork';
-import { beep, cancelTicket, fetchTicket, isOpenTicket, myTicketId, phoneOk, Q_SERVICES, QService, qServiceLabel, queueClosedNow, takeTicket, Ticket } from '../lib/queue';
+import { beep, shortDate, getStorageCfg, StorageCfg, cancelTicket, fetchTicket, isOpenTicket, myTicketId, phoneOk, Q_SERVICES, QService, qServiceLabel, queueClosedNow, takeTicket, Ticket } from '../lib/queue';
 
 // Тез тандоо: эмне иш керек
 const QUICK: Record<QService, string[]> = {
@@ -41,13 +41,17 @@ function CustomerQueue({ initialBranch }: { initialBranch?: string }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const lastStatus = useRef<string | null>(null);
+  const [cfg, setCfg] = useState<StorageCfg | null>(null);
+  useEffect(() => {
+    getStorageCfg().then(setCfg).catch(() => {});
+  }, []);
 
   const load = useCallback(async () => {
     const id = await myTicketId();
     if (!id) return setTicket(null);
     const t = await fetchTicket(id).catch(() => null);
     setTicket(t);
-    if (t && (t.status === 'called' || t.status === 'hold') && lastStatus.current !== t.status && lastStatus.current !== null) beep();
+    if (t && (t.status === 'called' || t.status === 'hold' || t.status === 'ready') && lastStatus.current !== t.status && lastStatus.current !== null) beep();
     lastStatus.current = t?.status ?? null;
   }, []);
   useEffect(() => {
@@ -106,6 +110,9 @@ function CustomerQueue({ initialBranch }: { initialBranch?: string }) {
             <Field label="Атыңыз (милдеттүү эмес)" value={name} onChangeText={setName} maxLength={60} placeholder="Мисалы: Бакыт" />
             <Field label="Телефон номериңиз" value={phone} onChangeText={setPhone} maxLength={20} keyboardType="phone-pad" placeholder="+996 700 123 456" />
             <Text style={styles.muted}>Телефонуңузду мастер гана көрөт — кезегиңиз жылса же суроо болсо чалат. Экранга чыкпайт.</Text>
+            {cfg && service === 'repair' && (
+              <Text style={styles.rule}>📦 Оңдолгон велосипед даяр болгондон кийин {cfg.freeDays} күн акысыз сакталат. Андан кийин күнүнө {cfg.perDay} сом сактоо акысы кошулат.</Text>
+            )}
             {queueClosedNow() && <Text style={styles.night}>🌙 20:00дө точкада уборка башталат — азыр алган номериңиз эртеңки кезекке жазылат.</Text>}
             {!!err && <Text style={{ color: colors.danger, fontWeight: '700' }}>{err}</Text>}
             <Button title={busy ? '…' : 'Номер алуу'} icon="ticket-confirmation" onPress={take} disabled={busy || !branch || !phoneOk(phone)} />
@@ -117,7 +124,7 @@ function CustomerQueue({ initialBranch }: { initialBranch?: string }) {
 }
 
 function TicketCard({ t, onCancel }: { t: Ticket; onCancel: () => void }) {
-  const called = t.status === 'called' || t.status === 'serving' || t.status === 'hold';
+  const called = t.status === 'called' || t.status === 'serving' || t.status === 'hold' || t.status === 'ready';
   const later = !!t.today && t.day > t.today;
   const [ask, setAsk] = useState(false);
   return (
@@ -130,7 +137,16 @@ function TicketCard({ t, onCancel }: { t: Ticket; onCancel: () => void }) {
       {!!t.note && <Text style={styles.noteT}>📝 {t.note}</Text>}
       {!!t.movedFrom && t.status === 'waiting' && <Text style={styles.night}>🌙 Кечээ {t.closeHour ?? 20}:00дө точка жабылып (уборка), кезегиңиз ушул күнгө жылдырылды. Номериңиз ошол эле.</Text>}
       {later && t.status === 'waiting' && <Text style={styles.night}>📅 Эртеңки кезек · {t.day}. Точка ачылганда чакырылат.</Text>}
-      {t.status === 'hold' ? (
+      {t.status === 'ready' ? (
+        <View style={{ gap: 6, alignItems: 'center' }}>
+          <Text style={styles.calledT}>✅ Велосипедиңиз даяр! Алып кетиңиз.</Text>
+          {t.fee ? (
+            <Text style={[styles.rule, { backgroundColor: '#FEE2E2', color: '#991B1B' }]}>⚠️ Акысыз мөөнөт {shortDate(t.freeUntil)} бүттү. Сактоо акысы азыр: {t.fee} сом (күнүнө {t.perDay} сом кошулат).</Text>
+          ) : (
+            <Text style={styles.rule}>📦 {shortDate(t.freeUntil)} чейин акысыз сакталат. Андан кийин күнүнө {t.perDay} сом.</Text>
+          )}
+        </View>
+      ) : t.status === 'hold' ? (
         <Text style={[styles.calledT, { color: '#B45309' }]}>⏸ Мастер {t.masterName} сиздин жообуңузду күтүп жатат{'\n'}Точкага келиңиз же мастерге чалыңыз.</Text>
       ) : t.status === 'serving' ? (
         <Text style={styles.calledT}>🔧 Ишиңиз жасалып жатат{t.masterName ? ` · ${t.masterName}` : ''}</Text>
@@ -259,6 +275,7 @@ const styles = StyleSheet.create({
   tSub: { color: colors.text, fontWeight: '700' },
   ahead: { fontSize: 20, fontWeight: '900', color: colors.text },
   night: { color: '#1E3A8A', backgroundColor: '#DBEAFE', borderRadius: radius.md, padding: 10, fontWeight: '700', textAlign: 'center' },
+  rule: { color: '#92400E', backgroundColor: '#FEF3C7', borderRadius: radius.md, padding: 10, fontWeight: '700', textAlign: 'center' },
   noteT: { fontSize: 16, fontWeight: '700', color: colors.text, textAlign: 'center' },
   calledT: { fontSize: 20, fontWeight: '900', color: colors.success, textAlign: 'center' },
   kiosk: { flex: 1, backgroundColor: '#0B1410', alignItems: 'center', justifyContent: 'center', padding: 24 },

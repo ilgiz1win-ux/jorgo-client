@@ -4,6 +4,8 @@
 --   • Кардардын телефону жазылат (экранга чыкпайт, мастер/админ гана көрөт).
 --   • Мастер бир убакта 3 кардарга чейин иштейт: чакырылды → 🔧 жасалып жатат → ⏸ кардардын жообун күтүп жатат → бүттү.
 --   • Кардар оңдотпой алып кетсе — «оңдотпой кетти» (left) жана себеби жазылат.
+--   • Оңдоо даяр болгондо (ready) кардар 7 күндүн ичинде акысыз алып кетет, андан кийин күнүнө сактоо акысы
+--     (settings 'queueStorage' = {freeDays, perDay}, демейки 7 күн / 100 сом). 5- жана 7-күнү эскертүү барат.
 --   • 20:00дө кезек жабылат (уборка): күтүп жаткандар эртеңки кезекке ошол эле номери менен жылат,
 --     андан кийин алынган номер эртеңки кезекке жазылат.
 -- Номер ар бир точкада күн сайын 101'ден башталат. 048 жана 052'ден кийин иштетиңиз. Кайра иштетсе зыяны жок.
@@ -30,13 +32,16 @@ alter table public.queue_tickets add column if not exists source text not null d
 alter table public.queue_tickets add column if not exists started_at timestamptz;
 alter table public.queue_tickets add column if not exists phone text not null default '';
 alter table public.queue_tickets add column if not exists moved_from date;
+alter table public.queue_tickets add column if not exists ready_at timestamptz;
+alter table public.queue_tickets add column if not exists picked_at timestamptz;
+alter table public.queue_tickets add column if not exists storage_fee integer not null default 0;
 alter table public.queue_tickets add column if not exists left_reason text not null default '';
 alter table public.queue_tickets drop constraint if exists queue_tickets_left_reason_check;
 alter table public.queue_tickets add constraint queue_tickets_left_reason_check check (char_length(left_reason) <= 120);
 alter table public.queue_tickets drop constraint if exists queue_tickets_phone_check;
 alter table public.queue_tickets add constraint queue_tickets_phone_check check (char_length(phone) <= 20);
 alter table public.queue_tickets drop constraint if exists queue_tickets_status_check;
-alter table public.queue_tickets add constraint queue_tickets_status_check check (status in ('waiting', 'called', 'serving', 'hold', 'done', 'left', 'skipped', 'cancelled'));
+alter table public.queue_tickets add constraint queue_tickets_status_check check (status in ('waiting', 'called', 'serving', 'hold', 'ready', 'done', 'left', 'skipped', 'cancelled'));
 alter table public.queue_tickets drop constraint if exists queue_tickets_note_check;
 alter table public.queue_tickets add constraint queue_tickets_note_check check (char_length(note) <= 120);
 alter table public.queue_tickets drop constraint if exists queue_tickets_source_check;
@@ -73,6 +78,44 @@ begin
   if x <> '' and length(regexp_replace(x, '\D', '', 'g')) < 9 then raise exception 'bad_phone'; end if;
   return x;
 end $$;
+
+-- Сактоо: канча күн акысыз жана күнүнө канча сом (settings 'queueStorage')
+create or replace function public.queue_storage_cfg() returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'freeDays', greatest(1, least(60, coalesce((select (value->>'freeDays')::int from public.settings where key = 'queueStorage'), 7))),
+    'perDay', greatest(0, least(100000, coalesce((select (value->>'perDay')::int from public.settings where key = 'queueStorage'), 100))))
+$$;
+-- Акысыз мөөнөттөн ашкан толук күндөр үчүн акы
+create or replace function public.queue_fee(p_ready timestamptz) returns int language sql stable as $$
+  select case when p_ready is null then 0 else
+    greatest(0, floor(extract(epoch from (public.queue_now() - p_ready)) / 86400)::int - (public.queue_storage_cfg()->>'freeDays')::int)
+    * (public.queue_storage_cfg()->>'perDay')::int end
+$$;
+-- Эскертүүлөр: акысыз мөөнөт бүтөрдөн 2 күн мурун жана бүткөндө (кайталанбайт)
+create or replace function public.queue_storage_remind(p_branch text) returns void language plpgsql security definer set search_path = public as $$
+declare
+  c jsonb := public.queue_storage_cfg();
+  fd int := (c->>'freeDays')::int;
+  t record;
+begin
+  for t in select * from public.queue_tickets where status = 'ready' and (p_branch = '' or branch = p_branch)
+             and ready_at <= public.queue_now() - make_interval(days => greatest(fd - 2, 0)) loop
+    if t.ready_at > public.queue_now() - make_interval(days => fd) then
+      if t.user_id is not null then
+        perform public.notify_user(t.user_id, '⏰ Велосипедиңизди алып кетиңиз: ' || t.number,
+          to_char((t.ready_at + make_interval(days => fd)) at time zone 'Asia/Bishkek', 'DD.MM') || ' чейин акысыз. Андан кийин күнүнө ' || (c->>'perDay') || ' сом.', 'queue', 'queue-soon-' || t.id);
+      end if;
+    else
+      if t.user_id is not null then
+        perform public.notify_user(t.user_id, '💰 Сактоо акысы башталды: ' || t.number,
+          fd || ' күн өттү. Күнүнө ' || (c->>'perDay') || ' сом кошулуп жатат — ' || t.branch || ' точкасынан алып кетиңиз.', 'queue', 'queue-fee-' || t.id);
+      end if;
+      perform public.notify_admins('📦 ' || t.number || ' алынбай жатат (' || t.branch || ')',
+        fd || ' күн өттү. ' || coalesce(nullif(t.phone, ''), 'телефон жок') || ' · ' || coalesce(nullif(t.note, ''), ''), '/admin/master-work', 'queue-fee-admin-' || t.id);
+    end if;
+  end loop;
+end $$;
+revoke all on function public.queue_storage_remind(text) from public, anon, authenticated;
 
 -- 20:00 уборка: мурунку күндөрдөгү күтүп жаткан номерлер кезектин күнүнө жылат (мүмкүн болсо ошол эле номер менен)
 create or replace function public.queue_rollover(p_branch text)
@@ -130,7 +173,7 @@ begin
   perform public.queue_rollover(b);
   -- Бир кардар бир точкада бир гана активдүү номер
   if uid is not null then
-    select * into t from public.queue_tickets where user_id = uid and branch = b and status in ('waiting', 'called', 'serving', 'hold') order by created_at desc limit 1;
+    select * into t from public.queue_tickets where user_id = uid and branch = b and status in ('waiting', 'called', 'serving', 'hold') order by created_at desc limit 1; -- 'ready' — велосипед даяр, жаңы номер алса болот
     if t.id is not null then
       return jsonb_build_object('id', t.id, 'number', t.number, 'existing', true, 'day', t.day,
         'ahead', (select count(*) from public.queue_tickets x where x.branch = b and x.day = t.day and x.status = 'waiting' and x.number < t.number));
@@ -192,7 +235,8 @@ begin
   perform public.queue_rollover(b);
   return (select jsonb_build_object('id', t.id, 'number', t.number, 'branch', t.branch, 'status', t.status, 'service', t.service,
     'note', t.note, 'source', t.source, 'masterName', t.master_name, 'calledAt', t.called_at, 'day', t.day, 'movedFrom', t.moved_from,
-    'today', public.queue_local_day(), 'closed', public.queue_closed(), 'closeHour', public.queue_close_hour(),
+    'today', public.queue_local_day(), 'closed', public.queue_closed(), 'readyAt', t.ready_at, 'fee', public.queue_fee(t.ready_at), 'storageFee', t.storage_fee,
+    'freeUntil', t.ready_at + make_interval(days => (public.queue_storage_cfg()->>'freeDays')::int), 'perDay', (public.queue_storage_cfg()->>'perDay')::int, 'closeHour', public.queue_close_hour(),
     'ahead', (select count(*) from public.queue_tickets x where x.branch = t.branch and x.day = t.day and x.status = 'waiting' and x.number < t.number))
   from public.queue_tickets t where t.id = p_id);
 end $$;
@@ -228,6 +272,7 @@ begin
   for x in select distinct branch from public.queue_tickets where status = 'waiting' and day < d and (b = '' or branch = b) loop
     perform public.queue_rollover(x);
   end loop;
+  perform public.queue_storage_remind(b);
   return jsonb_build_object(
     'called', coalesce((select jsonb_agg(jsonb_build_object('number', number, 'masterName', master_name, 'calledAt', called_at,
                           'status', status, 'service', service, 'note', note, 'source', source) order by called_at desc)
@@ -238,6 +283,7 @@ begin
                         from (select * from public.queue_tickets where status = 'waiting' and day = d and (b = '' or branch = b)
                                order by number limit 12) w), '[]'::jsonb),
     'done', (select count(*) from public.queue_tickets where status = 'done' and day = public.queue_local_day() and (b = '' or branch = b)),
+    'ready', coalesce((select jsonb_agg(number order by number) from (select number from public.queue_tickets where status = 'ready' and (b = '' or branch = b) order by number limit 20) r), '[]'::jsonb),
     'left', (select count(*) from public.queue_tickets where status = 'left' and day = public.queue_local_day() and (b = '' or branch = b)),
     'closed', public.queue_closed(),
     'closeHour', public.queue_close_hour()
@@ -294,7 +340,7 @@ declare
   t public.queue_tickets;
 begin
   if mid is null and not public.is_office_admin() then raise exception 'forbidden'; end if;
-  if p_status not in ('done', 'skipped', 'called', 'serving', 'hold') then raise exception 'bad_status'; end if;
+  if p_status not in ('done', 'skipped', 'called', 'serving', 'hold', 'ready') then raise exception 'bad_status'; end if;
   select * into t from public.queue_tickets where id = p_id for update;
   if t.id is null then raise exception 'not_found'; end if;
   if mid is not null and not public.is_office_admin() and t.master_id is distinct from mid then raise exception 'forbidden'; end if;
@@ -302,8 +348,14 @@ begin
      set status = p_status,
          done_at = case when p_status in ('done', 'skipped') then now() else null end,
          called_at = case when p_status = 'called' then now() else called_at end,
-         started_at = case when p_status = 'serving' and started_at is null then now() else started_at end
+         started_at = case when p_status = 'serving' and started_at is null then now() else started_at end,
+         ready_at = case when p_status = 'ready' then now() else ready_at end
    where id = p_id;
+  if t.user_id is not null and p_status = 'ready' then
+    perform public.notify_user(t.user_id, '✅ Велосипедиңиз даяр: ' || t.number,
+      t.branch || '. ' || (public.queue_storage_cfg()->>'freeDays') || ' күндүн ичинде акысыз алып кетиңиз, андан кийин күнүнө '
+      || (public.queue_storage_cfg()->>'perDay') || ' сом сактоо акысы кошулат.', 'queue', 'queue-ready-' || t.id);
+  end if;
   if t.user_id is not null and p_status = 'hold' then
     perform public.notify_user(t.user_id, '⏸ Мастер сиздин жообуңузду күтүп жатат',
       'Номер ' || t.number || ' · ' || t.master_name || '. Колдонмодон же телефон аркылуу жооп бериңиз.', 'queue', 'queue-hold-' || t.id || '-' || extract(epoch from now())::bigint);
@@ -336,3 +388,40 @@ begin
 end $$;
 revoke all on function public.queue_left(uuid, text) from public, anon;
 grant execute on function public.queue_left(uuid, text) to authenticated;
+
+-- Мастер/админ: даяр велосипеддер (алып кетүүнү күтүп жаткандар) — канча күн калды, канча акы
+create or replace function public.queue_ready_list(p_branch text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare c jsonb := public.queue_storage_cfg();
+begin
+  if public.my_master_id() is null and not public.is_office_admin() then raise exception 'forbidden'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', id, 'number', number, 'branch', branch, 'service', service, 'note', note, 'name', name,
+      'phone', phone, 'masterName', master_name, 'readyAt', ready_at,
+      'freeUntil', ready_at + make_interval(days => (c->>'freeDays')::int), 'fee', public.queue_fee(ready_at)) order by ready_at)
+    from public.queue_tickets where status = 'ready' and (coalesce(p_branch, '') = '' or branch = p_branch)), '[]'::jsonb);
+end $$;
+revoke all on function public.queue_ready_list(text) from public, anon;
+grant execute on function public.queue_ready_list(text) to authenticated;
+
+-- Кардар велосипедин алып кетти: сактоо акысы жазылат (акча Jorgo кассасына / эсебине). Кайтарат: акы
+create or replace function public.queue_pickup(p_id uuid)
+returns int
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare t public.queue_tickets; f int;
+begin
+  if public.my_master_id() is null and not public.is_office_admin() then raise exception 'forbidden'; end if;
+  select * into t from public.queue_tickets where id = p_id for update;
+  if t.id is null or t.status <> 'ready' then raise exception 'bad_status'; end if;
+  f := public.queue_fee(t.ready_at);
+  update public.queue_tickets set status = 'done', picked_at = now(), done_at = now(), storage_fee = f where id = p_id;
+  return f;
+end $$;
+revoke all on function public.queue_pickup(uuid) from public, anon;
+grant execute on function public.queue_pickup(uuid) to authenticated;

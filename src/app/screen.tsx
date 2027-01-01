@@ -273,7 +273,7 @@ export default function BranchScreen() {
 
         <View style={{ flex: 1, gap: 16 * k }}>
         {/* Кезек: чакырылган / жасалып жаткан номерлер жана кийинкилер */}
-        {queue && (queue.called.length > 0 || queue.waiting > 0 || queue.closed) && (
+        {queue && (queue.called.length > 0 || queue.waiting > 0 || queue.closed || !!queue.ready?.length) && (
           <View style={[styles.queue, { padding: 14 * k, gap: 16 * k }, flash && styles.queueFlash]}>
             <View style={{ flex: 1, gap: 8 * k }}>
               <Text style={[styles.dim, { fontSize: 16 * k, fontWeight: '800' }]}>🎫 КЕЗЕК · КАБЫЛ АЛУУДА</Text>
@@ -301,6 +301,9 @@ export default function BranchScreen() {
             </View>
             <View style={{ width: wide ? '34%' : '40%', gap: 4 * k }}>
               <Text style={[styles.dim, { fontSize: 15 * k, fontWeight: '800' }]}>{queue.closed ? 'ЭРТЕҢКИ КЕЗЕК' : 'КҮТҮП ЖАТАТ'}: {queue.waiting}</Text>
+              {!!queue.ready?.length && (
+                <Text style={[styles.qReady, { fontSize: 17 * k, padding: 6 * k }]}>📦 Даяр, алып кетиңиз: {queue.ready.slice(0, 8).join(', ')}</Text>
+              )}
               {queue.next.slice(0, 5).map((n) => (
                 <Text key={n.number} style={[styles.qNextRow, { fontSize: 17 * k }]} numberOfLines={1}>
                   <Text style={[styles.qNext, { fontSize: 22 * k }]}>{n.number}</Text> {sourceIcon(n.source)} {n.note || qServiceLabel(n.service)}
@@ -409,6 +412,7 @@ const styles = StyleSheet.create({
   queueFlash: { borderColor: '#FACC15', backgroundColor: '#1F2A10' },
   qCall: { backgroundColor: '#1A2821', borderRadius: 12, borderWidth: 2, minWidth: 220, flexShrink: 1 },
   qCalled: { borderColor: '#22C55E', backgroundColor: '#14532D' },
+  qReady: { color: '#BBF7D0', backgroundColor: '#14532D', borderRadius: 8, fontWeight: '900' },
   qHold: { borderColor: '#F59E0B', backgroundColor: '#3B2A07' },
   qClosed: { color: '#FDE68A', backgroundColor: '#1E293B', borderRadius: 10, fontWeight: '800' },
   qServing: { borderColor: '#3B82F6', backgroundColor: '#172554' },
