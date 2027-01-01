@@ -9,6 +9,8 @@ import { useContent } from '../../context/ContentContext';
 import { BikeRepair, fetchBikeRepairs } from '../../lib/bikeRepairs';
 import { formatPrice } from '../../lib/format';
 import { ShiftCalendar } from './ShiftCalendar';
+import { DayJobs } from './MasterJobs';
+import { fetchJobs, MasterJob } from '../../lib/masterJobs';
 import type { AdminMaster } from '../../lib/masterLogins';
 import { bishkekDay, fetchMasterPays, fetchPayouts, fetchShifts, hhmm, MasterPay, MasterPayout, MasterShift, payOf, shiftsOfDay, saveMyPay, setMyOutcall, shiftEnd, shiftStart, workOf } from '../../lib/masterWork';
 
@@ -29,6 +31,8 @@ export function MasterWork({ me, actions, embedded }: { me: AdminMaster | null; 
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [showPay, setShowPay] = useState(false);
+  // Ижарадан башка иштер (051): иштин акысы да пайызга кирет
+  const [jobs, setJobs] = useState<MasterJob[]>([]);
 
   const last = todayShifts[todayShifts.length - 1];
   const working = !!last && !last.endedAt;
@@ -41,7 +45,8 @@ export function MasterWork({ me, actions, embedded }: { me: AdminMaster | null; 
     if (!me) return;
     setBusy(true);
     try {
-      const [r, p, po, sh] = await Promise.all([fetchBikeRepairs(), fetchMasterPays(), fetchPayouts(me.id), fetchShifts(dayMinus(0), me.id)]);
+      const [r, p, po, sh, jb] = await Promise.all([fetchBikeRepairs(), fetchMasterPays(), fetchPayouts(me.id), fetchShifts(dayMinus(0), me.id), fetchJobs('2000-01-01', me.id)]);
+      setJobs(jb);
       setRepairs(r);
       setPay(payOf(p, me.id));
       setPayouts(po);
@@ -77,6 +82,16 @@ export function MasterWork({ me, actions, embedded }: { me: AdminMaster | null; 
   const wToday = workOf(repairs.filter((r) => bishkekDay(new Date(r.createdAt)) === today), me, pct);
   const wMonth = workOf(repairs.filter((r) => bishkekDay(new Date(r.createdAt)).startsWith(month)), me, pct);
   const wAll = workOf(repairs, me, pct);
+  // Кошумча иштер: кызмат саны жана пайызы
+  const addJobs = (w: typeof wAll, list: MasterJob[]) => {
+    const sv = list.reduce((s, j) => s + j.servicesSum, 0);
+    w.services += list.filter((j) => j.servicesSum > 0).length;
+    w.servicesSum += sv;
+    w.earned = Math.round((w.servicesSum * pct) / 100);
+  };
+  addJobs(wToday, jobs.filter((j) => j.day === today));
+  addJobs(wMonth, jobs.filter((j) => j.day.startsWith(month)));
+  addJobs(wAll, jobs);
   const paidAll = payouts.reduce((s, p) => s + p.amount, 0);
   const due = Math.max(0, wAll.earned - paidAll);
 
@@ -151,6 +166,8 @@ export function MasterWork({ me, actions, embedded }: { me: AdminMaster | null; 
         )}
       </Card>
 
+      <DayJobs masterId={me.id} onChanged={load} />
+
       <ShiftCalendar masterId={me.id} refreshKey={todayShifts} />
 
       {/* Иш жана акча */}
@@ -162,7 +179,7 @@ export function MasterWork({ me, actions, embedded }: { me: AdminMaster | null; 
           <Cell k="Ушул айда кызмат" v={String(wMonth.services)} />
           <Cell k="Ушул айда тиешелүү" v={formatPrice(wMonth.earned)} strong />
         </View>
-        <Text style={styles.muted}>Тиешелүү = кызматтардын суммасы × {pct}% (запчасть кирбейт)</Text>
+        <Text style={styles.muted}>Тиешелүү = кызматтардын (иштин акысы) суммасы × {pct}% (запчасть кирбейт). Ижарадагы ремонттор жана кошумча иштер кирет.</Text>
         <View style={styles.dueRow}>
           <Text style={styles.line}>Жалпы {formatPrice(wAll.earned)} · алдым {formatPrice(paidAll)}</Text>
           <Text style={{ fontWeight: '900', color: due > 0 ? '#B45309' : colors.success }}>{due > 0 ? `Күтүлүүдө: ${formatPrice(due)}` : 'Баары алынды ✅'}</Text>

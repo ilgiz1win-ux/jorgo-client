@@ -4,6 +4,8 @@ import { useCallback, useMemo, useState } from 'react';
 import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { MasterPayEdit, MasterPayView } from '../../components/admin/MasterPayBox';
 import { ShiftCalendar } from '../../components/master/ShiftCalendar';
+import { DayJobs } from '../../components/master/MasterJobs';
+import { daySum, fetchJobs, MasterJob } from '../../lib/masterJobs';
 import { Button, Card, Chip } from '../../components/ui';
 import { colors, radius } from '../../config/theme';
 import { useAdminAuth } from '../../context/AdminAuthContext';
@@ -11,7 +13,7 @@ import { useContent } from '../../context/ContentContext';
 import type { Master } from '../../data/content';
 import { BikeRepair, fetchBikeRepairs } from '../../lib/bikeRepairs';
 import { formatPrice } from '../../lib/format';
-import { addPayout, bishkekDay, deletePayout, fetchMasterPays, fetchPayouts, fetchShifts, MasterPay, MasterPayout, MasterShift, payOf, saveMasterPay, shiftsOfDay, shiftsText, workOf } from '../../lib/masterWork';
+import { WorkSum, addPayout, bishkekDay, deletePayout, fetchMasterPays, fetchPayouts, fetchShifts, MasterPay, MasterPayout, MasterShift, payOf, saveMasterPay, shiftsOfDay, shiftsText, workOf } from '../../lib/masterWork';
 
 const PERIODS = [
   { id: 'day', label: 'Бүгүн', days: 0 },
@@ -31,6 +33,7 @@ export default function MasterWork() {
   const [pays, setPays] = useState<Record<string, MasterPay>>({});
   const [payouts, setPayouts] = useState<MasterPayout[]>([]);
   const [shifts, setShifts] = useState<MasterShift[]>([]);
+  const [jobs, setJobs] = useState<MasterJob[]>([]);
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -39,7 +42,8 @@ export default function MasterWork() {
     setBusy(true);
     setErr(null);
     try {
-      const [r, p, po, sh] = await Promise.all([fetchBikeRepairs(), fetchMasterPays(), fetchPayouts(), fetchShifts(dayMinus(30))]);
+      const [r, p, po, sh, jb] = await Promise.all([fetchBikeRepairs(), fetchMasterPays(), fetchPayouts(), fetchShifts(dayMinus(30)), fetchJobs('2000-01-01')]);
+      setJobs(jb);
       setRepairs(r);
       setPays(p);
       setPayouts(po);
@@ -68,19 +72,19 @@ export default function MasterWork() {
     let services = 0;
     for (const m of list) {
       const pct = payOf(pays, m.id).percent;
-      const w = workOf(inPeriod, m, pct);
+      const w = withJobs(workOf(inPeriod, m, pct), jobs.filter((j) => j.masterId === m.id && j.day >= since), pct);
       earned += w.earned;
       services += w.services;
       paid += payouts.filter((p) => p.masterId === m.id && bishkekDay(new Date(p.createdAt)) >= since).reduce((s, p) => s + p.amount, 0);
     }
     return { earned, paid, services };
-  }, [list, pays, inPeriod, payouts, since]);
+  }, [list, pays, inPeriod, payouts, since, jobs]);
   const came = new Set(shifts.filter((s) => s.day === today).map((s) => s.masterId)).size;
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40 }} refreshControl={<RefreshControl refreshing={busy} onRefresh={load} />} keyboardShouldPersistTaps="handled">
       <Text style={styles.muted}>
-        Мастерге тиешелүү акча = кызматтардын (услуга) суммасы × мастердин пайызы. Запчасть кирбейт. Ремонттор QR менен жазылгандан алынат.
+        Мастерге тиешелүү акча = кызматтардын (услуга) суммасы × мастердин пайызы. Запчасть кирбейт. Ижара велосипеддеринин ремонту (QR) жана мастер өзү жазган башка иштер кирет. Мастердин атын басып, ар бир күндүн иштерин, төлөм жолун жана чектин сүрөтүн көрөсүз.
       </Text>
       {err && <Text style={{ color: colors.danger }}>{err}</Text>}
       <View style={styles.row}>
@@ -106,6 +110,7 @@ export default function MasterWork() {
           todayList={todayList}
           payouts={payouts.filter((p) => p.masterId === m.id)}
           shifts={shifts.filter((s) => s.masterId === m.id)}
+          jobs={jobs.filter((j) => j.masterId === m.id)}
           periodSince={since}
           open={open === m.id}
           onToggle={() => setOpen(open === m.id ? null : m.id)}
@@ -115,6 +120,12 @@ export default function MasterWork() {
       ))}
     </ScrollView>
   );
+}
+
+// Ижарадан башка иштердин акысы да мастердин пайызына кирет (051)
+function withJobs(w: WorkSum, list: MasterJob[], pct: number): WorkSum {
+  const servicesSum = w.servicesSum + list.reduce((s, j) => s + j.servicesSum, 0);
+  return { ...w, services: w.services + list.filter((j) => j.servicesSum > 0).length, servicesSum, earned: Math.round((servicesSum * pct) / 100) };
 }
 
 function Stat({ label, value, color }: { label: string; value: string; color: string }) {
@@ -136,6 +147,7 @@ function MasterCard(props: {
   todayList: BikeRepair[];
   payouts: MasterPayout[];
   shifts: MasterShift[];
+  jobs: MasterJob[];
   periodSince: string;
   open: boolean;
   onToggle: () => void;
@@ -146,9 +158,11 @@ function MasterCard(props: {
   const today = bishkekDay();
   const todays = shiftsOfDay(shifts, today);
   const shift = todays[0];
-  const wToday = workOf(props.todayList, m, pay.percent);
-  const wPeriod = workOf(props.period, m, pay.percent);
-  const wAll = workOf(props.all, m, pay.percent);
+  const jobsToday = props.jobs.filter((j) => j.day === today);
+  const wToday = withJobs(workOf(props.todayList, m, pay.percent), jobsToday, pay.percent);
+  const wPeriod = withJobs(workOf(props.period, m, pay.percent), props.jobs.filter((j) => j.day >= props.periodSince), pay.percent);
+  const wAll = withJobs(workOf(props.all, m, pay.percent), props.jobs, pay.percent);
+  const js = daySum(jobsToday);
   const paidAll = payouts.reduce((s, p) => s + p.amount, 0);
   const paidPeriod = payouts.filter((p) => bishkekDay(new Date(p.createdAt)) >= props.periodSince).reduce((s, p) => s + p.amount, 0);
   const due = Math.max(0, wAll.earned - paidAll);
@@ -200,6 +214,13 @@ function MasterCard(props: {
         <Cell k={`Тиешелүү (${pay.percent}%)`} v={formatPrice(wPeriod.earned)} strong />
         <Cell k="Мөөнөттө которулду" v={formatPrice(paidPeriod)} />
       </View>
+      {js.count > 0 && (
+        <Text style={[styles.line, { fontWeight: '700' }]}>
+          🧾 Бүгүн ижарадан башка: {js.count} иш · {formatPrice(js.total)}
+          {js.atMaster > 0 ? ` · мастерде ${formatPrice(js.atMaster)}` : ''}
+          {jobsToday.some((j) => j.status === 'new') ? ' · текшериле элек бар' : ''}
+        </Text>
+      )}
       <View style={styles.dueRow}>
         <Text style={{ color: colors.text, fontWeight: '700', flex: 1 }}>Жалпы: {formatPrice(wAll.earned)} · которулду {formatPrice(paidAll)}</Text>
         <Text style={{ color: due > 0 ? colors.danger : colors.success, fontWeight: '900' }}>{due > 0 ? `Берилиши керек: ${formatPrice(due)}` : 'Карыз жок ✅'}</Text>
@@ -207,6 +228,7 @@ function MasterCard(props: {
 
       {open && (
         <View style={{ gap: 10 }}>
+          <DayJobs masterId={m.id} admin onChanged={props.onChanged} />
           <MasterPayView pay={pay} />
           <Text style={styles.h}>💸 Акча которуу</Text>
           <View style={styles.row}>
