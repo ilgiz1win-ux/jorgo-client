@@ -217,7 +217,6 @@ function MasterCard(props: {
       {js.count > 0 && (
         <Text style={[styles.line, { fontWeight: '700' }]}>
           🧾 Бүгүн ижарадан башка: {js.count} иш · {formatPrice(js.total)}
-          {js.atMaster > 0 ? ` · мастерде ${formatPrice(js.atMaster)}` : ''}
           {jobsToday.some((j) => j.status === 'new') ? ' · текшериле элек бар' : ''}
         </Text>
       )}

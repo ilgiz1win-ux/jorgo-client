@@ -5,7 +5,7 @@ import { colors, radius } from '../../config/theme';
 import { docUrl } from '../../lib/account';
 import { formatPrice } from '../../lib/format';
 import { PickedMedia, pickPhotos, takePhoto } from '../../lib/listings';
-import { addJob, checkJob, daySum, deleteJob, fetchJobs, JOB_KINDS, JOB_METHODS, JobKind, JobMethod, JobPaidTo, jobSum, kindOf, MasterJob, methodLabel, needsReceipt, uploadJobPhoto } from '../../lib/masterJobs';
+import { addJob, checkJob, daySum, deleteJob, fetchJobs, JOB_KINDS, JOB_METHODS, JobKind, JobMethod, jobSum, kindOf, MasterJob, methodLabel, needsReceipt, uploadJobPhoto } from '../../lib/masterJobs';
 import { bishkekDay, hhmm } from '../../lib/masterWork';
 import { Button, Card, Chip } from '../ui';
 
@@ -72,7 +72,6 @@ export function MasterJobForm({ masterId, onSaved }: { masterId: string; onSaved
   const [services, setServices] = useState('');
   const [parts, setParts] = useState('');
   const [method, setMethod] = useState<JobMethod>('cash');
-  const [paidTo, setPaidTo] = useState<JobPaidTo>('jorgo');
   const [receipt, setReceipt] = useState<PickedMedia | null>(null);
   const [photo, setPhoto] = useState<PickedMedia | null>(null);
   const [note, setNote] = useState('');
@@ -89,7 +88,6 @@ export function MasterJobForm({ masterId, onSaved }: { masterId: string; onSaved
     setServices('');
     setParts('');
     setMethod('cash');
-    setPaidTo('jorgo');
     setReceipt(null);
     setPhoto(null);
     setNote('');
@@ -100,7 +98,7 @@ export function MasterJobForm({ masterId, onSaved }: { masterId: string; onSaved
     try {
       const r = receipt ? await uploadJobPhoto(receipt, 'receipt') : '';
       const p = photo ? await uploadJobPhoto(photo, 'job') : '';
-      await addJob(masterId, { kind, title, customer, servicesSum: num(services), partsSum: num(parts), method, paidTo, receipt: r, photo: p, note });
+      await addJob(masterId, { kind, title, customer, servicesSum: num(services), partsSum: num(parts), method, paidTo: 'jorgo', receipt: r, photo: p, note });
       reset();
       setOpen(false);
       setMsg('✅ Жазылды — админге көрүндү');
@@ -147,16 +145,7 @@ export function MasterJobForm({ masterId, onSaved }: { masterId: string; onSaved
           <Chip key={m.id} label={m.label} active={method === m.id} onPress={() => setMethod(m.id)} />
         ))}
       </View>
-      {method !== 'unpaid' && (
-        <>
-          <Text style={styles.lbl}>Акча кимге түштү?</Text>
-          <View style={styles.row}>
-            <Chip label="Jorgo'нун кассасына / эсебине" active={paidTo === 'jorgo'} onPress={() => setPaidTo('jorgo')} />
-            <Chip label="Өзүмө (мастерге)" active={paidTo === 'master'} onPress={() => setPaidTo('master')} />
-          </View>
-        </>
-      )}
-
+      <Text style={styles.warn}>⚠️ Акча Jorgo аркылуу гана алынат: кассага же Jorgo'нун эсебине / QR'ына. Өзүңүздүн картаңызга кабыл алууга болбойт.</Text>
       <PhotoPick title="🧾 Чектин сүрөтү" value={receipt} onChange={setReceipt} required={needR} />
       <PhotoPick title="📷 Иштин сүрөтү" value={photo} onChange={setPhoto} />
       <TextInput style={styles.in} value={note} onChangeText={setNote} maxLength={500} placeholder="Кошумча (милдеттүү эмес)" placeholderTextColor={colors.muted} accessibilityLabel="Кошумча" />
@@ -206,7 +195,7 @@ function JobRow({ j, admin, canDelete, onChanged }: { j: MasterJob; admin?: bool
       </View>
       <Text style={styles.line}>
         💳 <Text style={{ fontWeight: '800' }}>{methodLabel(j.method)}</Text>
-        {j.method !== 'unpaid' && (j.paidTo === 'master' ? <Text style={{ color: '#B45309', fontWeight: '800' }}> · акча мастерде</Text> : " · Jorgo'го")}
+        {j.method !== 'unpaid' && " · Jorgo'го"}
         {j.partsSum > 0 || j.servicesSum > 0 ? ` · иш ${formatPrice(j.servicesSum)} + запчасть ${formatPrice(j.partsSum)}` : ''}
       </Text>
       {!!j.note && <Text style={styles.muted}>«{j.note}»</Text>}
@@ -294,7 +283,6 @@ export function DayJobs({ masterId, admin, refreshKey, onChanged }: { masterId: 
                 .map((m) => `${m.label}: ${formatPrice(s.byMethod[m.id] ?? 0)}`)
                 .join(' · ')}
             </Text>
-            {s.atMaster > 0 && <Text style={{ color: '#B45309', fontWeight: '800' }}>💰 Мастердин колунда: {formatPrice(s.atMaster)}</Text>}
             {s.noReceipt > 0 && <Text style={{ color: '#B45309' }}>Чексиз: {s.noReceipt}</Text>}
           </View>
           {jobs.map((j) => (
@@ -315,6 +303,7 @@ const styles = StyleSheet.create({
   form: { gap: 10, backgroundColor: colors.bg, borderRadius: radius.md, padding: 12 },
   in: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15, color: colors.text, backgroundColor: '#fff' },
   total: { fontWeight: '900', fontSize: 17, color: colors.primary },
+  warn: { color: '#7C2D12', backgroundColor: '#FFF7ED', borderRadius: radius.md, padding: 10, fontSize: 13, lineHeight: 19, fontWeight: '700', overflow: 'hidden' },
   thumb: { width: 72, height: 72, borderRadius: radius.md, backgroundColor: colors.bg },
   job: { gap: 6, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 },
   jobT: { fontWeight: '900', color: colors.text, fontSize: 15 },

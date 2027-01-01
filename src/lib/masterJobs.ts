@@ -10,7 +10,8 @@ import { supabase } from './supabase';
 
 export type JobKind = 'repair' | 'parts' | 'outcall' | 'other';
 export type JobMethod = 'cash' | 'mbank' | 'odengi' | 'bank' | 'card' | 'unpaid';
-export type JobPaidTo = 'jorgo' | 'master';
+// Акча Jorgo аркылуу гана түшөт — мастердин өзүнө эмес
+export type JobPaidTo = 'jorgo';
 export type JobStatus = 'new' | 'checked' | 'problem';
 export type MasterJob = {
   id: string;
@@ -39,10 +40,10 @@ export const JOB_KINDS: { id: JobKind; label: string; icon: string }[] = [
   { id: 'other', label: 'Башка иш', icon: '📋' },
 ];
 export const JOB_METHODS: { id: JobMethod; label: string }[] = [
-  { id: 'cash', label: 'Накталай' },
+  { id: 'cash', label: 'Накталай (кассага)' },
   { id: 'mbank', label: 'MBank' },
   { id: 'odengi', label: 'O!Деньги' },
-  { id: 'bank', label: 'Башка банк' },
+  { id: 'bank', label: "Jorgo'нун башка банкы" },
   { id: 'card', label: 'Карта (терминал)' },
   { id: 'unpaid', label: 'Төлөнгөн жок' },
 ];
@@ -99,7 +100,7 @@ export async function addJob(masterId: string, j: JobInput): Promise<void> {
   if (needsReceipt(j.method) && jobSum(j) > 0 && !j.receipt) throw new Error('Чектин сүрөтүн тартыңыз.');
   if (!supabase) {
     const l = await read<MasterJob[]>(L_JOBS, []);
-    l.unshift({ ...j, paidTo: j.method === 'unpaid' ? 'jorgo' : j.paidTo, id: String(Date.now()), createdAt: new Date().toISOString(), day: bishkekDay(), masterId, status: 'new', adminNote: '' });
+    l.unshift({ ...j, paidTo: 'jorgo', id: String(Date.now()), createdAt: new Date().toISOString(), day: bishkekDay(), masterId, status: 'new', adminNote: '' });
     return write(L_JOBS, l);
   }
   const { error } = await supabase.rpc('master_job_add', {
@@ -109,7 +110,7 @@ export async function addJob(masterId: string, j: JobInput): Promise<void> {
     p_services: j.servicesSum,
     p_parts: j.partsSum,
     p_method: j.method,
-    p_paid_to: j.paidTo,
+    p_paid_to: 'jorgo',
     p_receipt: j.receipt,
     p_photo: j.photo,
     p_note: j.note.trim(),
@@ -132,9 +133,9 @@ export async function checkJob(id: string, ok: boolean, note = ''): Promise<void
 }
 
 // Күндүн жыйынтыгы: төлөм жолу боюнча жана акча кимде
-export type DaySum = { count: number; total: number; services: number; parts: number; byMethod: Partial<Record<JobMethod, number>>; atMaster: number; noReceipt: number };
+export type DaySum = { count: number; total: number; services: number; parts: number; byMethod: Partial<Record<JobMethod, number>>; noReceipt: number };
 export function daySum(list: MasterJob[]): DaySum {
-  const s: DaySum = { count: 0, total: 0, services: 0, parts: 0, byMethod: {}, atMaster: 0, noReceipt: 0 };
+  const s: DaySum = { count: 0, total: 0, services: 0, parts: 0, byMethod: {}, noReceipt: 0 };
   for (const j of list) {
     const t = jobSum(j);
     s.count += 1;
@@ -142,7 +143,6 @@ export function daySum(list: MasterJob[]): DaySum {
     s.services += j.servicesSum;
     s.parts += j.partsSum;
     s.byMethod[j.method] = (s.byMethod[j.method] ?? 0) + t;
-    if (j.paidTo === 'master' && j.method !== 'unpaid') s.atMaster += t;
     if (!j.receipt && j.method !== 'unpaid') s.noReceipt += 1;
   }
   return s;
