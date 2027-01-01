@@ -3,6 +3,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { MasterPayEdit, MasterPayView } from '../../components/admin/MasterPayBox';
+import { ScreenLinks } from '../../components/admin/ScreenLinks';
 import { ShiftCalendar } from '../../components/master/ShiftCalendar';
 import { DayJobs } from '../../components/master/MasterJobs';
 import { daySum, fetchJobs, MasterJob } from '../../lib/masterJobs';
@@ -99,6 +100,7 @@ export default function MasterWork() {
         <Stat label="Которулду" value={formatPrice(totals.paid)} color="#2563EB" />
       </View>
 
+      <ScreenLinks />
       {list.length === 0 && <Text style={styles.muted}>Мастер жок — «Мастерлер» бөлүмүнөн кошуңуз.</Text>}
       {list.map((m) => (
         <MasterCard

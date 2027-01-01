@@ -1,0 +1,350 @@
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Stack, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Image, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { SHOP } from '../config/shop';
+import { useCatalog } from '../context/CatalogContext';
+import { useContent } from '../context/ContentContext';
+import type { Product, Promo } from '../data/products';
+import { formatPrice } from '../lib/format';
+import { hhmm } from '../lib/masterWork';
+import { BoardMaster, fetchBoard } from '../lib/screen';
+
+// Точкадагы экран (телевизор / планшет): ким жумушта, бүгүн канча иштеди, акциялар жана товарлардын баалары.
+// Ачуу: сайттын дареги + /screen?branch=<точка>. Экран кирүүсүз иштейт — акча суммалары, кардарлар, чектер көрсөтүлбөйт.
+
+const L_BRANCH = 'jorgo.screen.branch';
+const ALL = '*';
+const SLIDE_MS = 9000;
+const PER_PAGE = 6;
+const WEEKDAYS = ['Жекшемби', 'Дүйшөмбү', 'Шейшемби', 'Шаршемби', 'Бейшемби', 'Жума', 'Ишемби'];
+const MONTHS = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
+const LOGO = require('../../assets/brand/logo.png');
+
+const fmtMin = (n: number) => (n < 60 ? `${n} мүн` : `${Math.floor(n / 60)} с ${n % 60 ? `${n % 60} мүн` : ''}`.trim());
+const bishkekNow = () => new Date(Date.now() + 6 * 3600000);
+
+type Slide = { kind: 'promo'; promo: Promo } | { kind: 'products'; items: Product[]; page: number; pages: number };
+
+export default function BranchScreen() {
+  const params = useLocalSearchParams<{ branch?: string }>();
+  const { masters } = useContent();
+  const { products, promos, refresh } = useCatalog();
+  const { width, height } = useWindowDimensions();
+  const wide = width >= 900 && width > height * 0.9;
+  const k = Math.max(0.7, Math.min(1.7, (wide ? width / 1400 : width / 700)));
+
+  const [branch, setBranch] = useState<string | null | undefined>(undefined);
+  const [picking, setPicking] = useState(false);
+  useEffect(() => {
+    if (params.branch) {
+      setBranch(params.branch === 'all' ? ALL : params.branch);
+      return;
+    }
+    AsyncStorage.getItem(L_BRANCH)
+      .then((v) => setBranch(v))
+      .catch(() => setBranch(null));
+  }, [params.branch]);
+  const choose = (b: string) => {
+    setBranch(b);
+    setPicking(false);
+    AsyncStorage.setItem(L_BRANCH, b).catch(() => {});
+  };
+  const branches = useMemo(() => [...new Set([...SHOP.branches, ...masters.map((m) => m.branch).filter(Boolean)])], [masters]);
+
+  // Саат
+  const [now, setNow] = useState(bishkekNow());
+  useEffect(() => {
+    const t = setInterval(() => setNow(bishkekNow()), 15000);
+    return () => clearInterval(t);
+  }, []);
+
+  // Мастерлер: ар бир мүнөт сайын
+  const [board, setBoard] = useState<BoardMaster[] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const loadBoard = useCallback(() => {
+    if (!branch) return;
+    fetchBoard(branch === ALL ? '' : branch, masters)
+      .then((b) => {
+        setBoard(b);
+        setErr(null);
+      })
+      .catch((e) => setErr(e instanceof Error ? e.message : String(e)));
+  }, [branch, masters]);
+  useEffect(() => {
+    loadBoard();
+    const t = setInterval(loadBoard, 60000);
+    return () => clearInterval(t);
+  }, [loadBoard]);
+  // Баалар / акциялар: 15 мүнөт сайын жаңыланат
+  useEffect(() => {
+    const t = setInterval(() => refresh().catch(() => {}), 15 * 60000);
+    return () => clearInterval(t);
+  }, [refresh]);
+
+  // Вебде колдонмо телефондун туурасында турат — экран үчүн бүт туурасын алабыз (public/index.html: html.tv)
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    document.documentElement.classList.add('tv');
+    return () => document.documentElement.classList.remove('tv');
+  }, []);
+
+  // Экран өчпөсүн (браузерде)
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof navigator === 'undefined') return;
+    let lock: { release: () => Promise<void> } | null = null;
+    const nav = navigator as unknown as { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } };
+    const req = () => nav.wakeLock?.request('screen').then((l) => (lock = l)).catch(() => {});
+    req();
+    const onVis = () => document.visibilityState === 'visible' && req();
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      lock?.release().catch(() => {});
+    };
+  }, []);
+
+  // Слайддар: акциялар + товарлар (арзандатылгандар алдыда)
+  const slides = useMemo<Slide[]>(() => {
+    const list = products
+      .filter((p) => p.inStock && p.price > 0)
+      .sort((a, b) => Number(!!b.oldPrice) - Number(!!a.oldPrice) || Number(!!b.badge || !!b.popular) - Number(!!a.badge || !!a.popular))
+      .slice(0, PER_PAGE * 5);
+    const pages = Math.ceil(list.length / PER_PAGE);
+    const prodSlides: Slide[] = Array.from({ length: pages }, (_, i) => ({ kind: 'products', items: list.slice(i * PER_PAGE, (i + 1) * PER_PAGE), page: i + 1, pages }));
+    const promoSlides: Slide[] = promos.filter((p) => p.active).map((p) => ({ kind: 'promo', promo: p }));
+    // Акция ↔ товар алмашып көрсөтүлөт
+    const out: Slide[] = [];
+    for (let i = 0; i < Math.max(promoSlides.length, prodSlides.length); i++) {
+      if (promoSlides[i]) out.push(promoSlides[i]);
+      if (prodSlides[i]) out.push(prodSlides[i]);
+    }
+    return out;
+  }, [products, promos]);
+  const [idx, setIdx] = useState(0);
+  const fade = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (slides.length < 2) return;
+    const t = setInterval(() => {
+      Animated.timing(fade, { toValue: 0, duration: 350, useNativeDriver: Platform.OS !== 'web' }).start(() => {
+        setIdx((i) => (i + 1) % slides.length);
+        Animated.timing(fade, { toValue: 1, duration: 450, useNativeDriver: Platform.OS !== 'web' }).start();
+      });
+    }, SLIDE_MS);
+    return () => clearInterval(t);
+  }, [slides.length, fade]);
+  const slide = slides.length ? slides[idx % slides.length] : null;
+
+  // Сайттын QR'ы (браузерде)
+  const [qr, setQr] = useState<string | null>(null);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const url = window.location.origin + window.location.pathname.replace(/\/screen\/?$/, '/');
+    import('qrcode')
+      .then((m) => m.toDataURL(url, { margin: 1, width: 360, color: { dark: '#14532D', light: '#FFFFFF' } }))
+      .then(setQr)
+      .catch(() => {});
+  }, []);
+
+  const [isFull, setIsFull] = useState(false);
+  const goFull = () => {
+    if (Platform.OS !== 'web') return;
+    document.documentElement.requestFullscreen?.().then(() => setIsFull(true)).catch(() => {});
+  };
+
+  if (branch === undefined) return <View style={styles.root} />;
+  if (!branch || picking)
+    return (
+      <ScrollView style={styles.root} contentContainerStyle={styles.pick}>
+        <Stack.Screen options={{ headerShown: false, title: 'Экран' }} />
+        <Image source={LOGO} style={{ width: 120, height: 120 }} resizeMode="contain" />
+        <Text style={styles.pickH}>📺 Бул экран кайсы точкада турат?</Text>
+        <Text style={styles.pickSub}>Бир жолу тандаңыз — экран эстеп калат.</Text>
+        {branches.map((b) => (
+          <Pressable key={b} style={styles.pickBtn} onPress={() => choose(b)} accessibilityRole="button">
+            <Text style={styles.pickBtnT}>📍 {b}</Text>
+          </Pressable>
+        ))}
+        <Pressable style={[styles.pickBtn, { backgroundColor: '#1F2937' }]} onPress={() => choose(ALL)} accessibilityRole="button">
+          <Text style={styles.pickBtnT}>Бардык точкалар</Text>
+        </Pressable>
+      </ScrollView>
+    );
+
+  const working = (board ?? []).filter((m) => m.working);
+  const date = `${WEEKDAYS[now.getUTCDay()]}, ${now.getUTCDate()}-${MONTHS[now.getUTCMonth()]}`;
+  const time = `${String(now.getUTCHours()).padStart(2, '0')}:${String(now.getUTCMinutes()).padStart(2, '0')}`;
+
+  return (
+    <View style={styles.root}>
+      <Stack.Screen options={{ headerShown: false, title: 'Jorgo · экран' }} />
+      {/* Жогорку тилке */}
+      <View style={[styles.top, { paddingVertical: 10 * k, paddingHorizontal: 20 * k }]}>
+        <Image source={LOGO} style={{ width: 56 * k, height: 56 * k }} resizeMode="contain" />
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.brand, { fontSize: 26 * k }]}>Jorgo Eco Service</Text>
+          <Pressable onLongPress={() => setPicking(true)} delayLongPress={1500} accessibilityHint="Точканы алмаштыруу үчүн басып туруңуз">
+            <Text style={[styles.branch, { fontSize: 16 * k }]}>📍 {branch === ALL ? 'Бардык точкалар' : branch}</Text>
+          </Pressable>
+        </View>
+        <View style={{ alignItems: 'flex-end' }}>
+          <Text style={[styles.clock, { fontSize: 38 * k }]}>{time}</Text>
+          <Text style={[styles.date, { fontSize: 14 * k }]}>{date}</Text>
+        </View>
+        {Platform.OS === 'web' && !isFull && (
+          <Pressable onPress={goFull} style={styles.fullBtn} accessibilityLabel="Толук экран">
+            <MaterialCommunityIcons name="fullscreen" size={28 * k} color="#fff" />
+          </Pressable>
+        )}
+      </View>
+
+      <View style={[styles.body, { flexDirection: wide ? 'row' : 'column', gap: 16 * k, padding: 16 * k }]}>
+        {/* Мастерлер */}
+        <View style={[styles.panel, wide ? { width: '36%' } : { maxHeight: '45%' }]}>
+          <Text style={[styles.panelH, { fontSize: 22 * k }]}>👨‍🔧 Бүгүн жумушта: {working.length}</Text>
+          {err && <Text style={{ color: '#FCA5A5', fontSize: 14 * k }}>{err}</Text>}
+          <ScrollView contentContainerStyle={{ gap: 10 * k }} showsVerticalScrollIndicator={false}>
+            {board === null && !err && <Text style={[styles.dim, { fontSize: 16 * k }]}>Жүктөлүүдө…</Text>}
+            {board?.length === 0 && <Text style={[styles.dim, { fontSize: 16 * k }]}>Бул точкада мастер жок.</Text>}
+            {board?.map((m) => (
+              <View key={m.id} style={[styles.master, { padding: 10 * k, gap: 12 * k }, !m.working && { opacity: 0.55 }]}>
+                <View style={[styles.ava, { width: 64 * k, height: 64 * k, borderRadius: 32 * k, borderColor: m.working ? '#22C55E' : '#4B5563' }]}>
+                  {m.photoUrl ? <Image source={{ uri: m.photoUrl }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : <MaterialCommunityIcons name="account-hard-hat" size={34 * k} color="#A7F3D0" />}
+                </View>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={[styles.mName, { fontSize: 21 * k }]} numberOfLines={1}>
+                    {m.name}
+                  </Text>
+                  {!!m.specialty && (
+                    <Text style={[styles.dim, { fontSize: 13 * k }]} numberOfLines={1}>
+                      {m.specialty}
+                    </Text>
+                  )}
+                  <Text style={[styles.mState, { fontSize: 15 * k, color: m.working ? '#4ADE80' : m.firstIn ? '#FCD34D' : '#9CA3AF' }]}>
+                    {m.working ? `🟢 Жумушта · келди ${hhmm(m.firstIn)}` : m.firstIn ? `⚪ Кетти ${hhmm(m.lastOut)}` : '⏳ Келе элек'}
+                  </Text>
+                </View>
+                {!!m.firstIn && (
+                  <View style={{ alignItems: 'flex-end', gap: 2 }}>
+                    <Text style={[styles.mBig, { fontSize: 20 * k }]}>⏱ {fmtMin(m.minutes)}</Text>
+                    <Text style={[styles.mBig, { fontSize: 20 * k, color: '#93C5FD' }]}>🔧 {m.jobs} иш</Text>
+                  </View>
+                )}
+              </View>
+            ))}
+          </ScrollView>
+          {qr && wide && (
+            <View style={[styles.qrBox, { padding: 10 * k, gap: 12 * k }]}>
+              <Image source={{ uri: qr }} style={{ width: 110 * k, height: 110 * k, borderRadius: 8 }} />
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.qrT, { fontSize: 18 * k }]}>📱 Телефондон заказ бериңиз</Text>
+                <Text style={[styles.dim, { fontSize: 14 * k }]}>QR'ды камера менен окутуңуз · {SHOP.phone}</Text>
+              </View>
+            </View>
+          )}
+        </View>
+
+        {/* Акциялар жана баалар */}
+        <Animated.View style={[styles.show, { opacity: fade }]}>
+          {!slide && <Text style={[styles.dim, { fontSize: 20 * k, textAlign: 'center' }]}>Акциялар жана товарлар жүктөлүүдө…</Text>}
+          {slide?.kind === 'promo' && <PromoSlide p={slide.promo} k={k} />}
+          {slide?.kind === 'products' && <ProductsSlide s={slide} k={k} wide={wide} cols={width >= 700 ? 3 : 2} />}
+          {slides.length > 1 && (
+            <View style={styles.dots}>
+              {slides.map((_, i) => (
+                <View key={i} style={[styles.dot, { width: 10 * k, height: 10 * k, borderRadius: 5 * k }, i === idx % slides.length && { backgroundColor: '#22C55E', width: 26 * k }]} />
+              ))}
+            </View>
+          )}
+        </Animated.View>
+      </View>
+    </View>
+  );
+}
+
+function PromoSlide({ p, k }: { p: Promo; k: number }) {
+  return (
+    <View style={[styles.promo, { backgroundColor: p.color || '#DC2626' }]}>
+      {p.imageUrl ? <Image source={{ uri: p.imageUrl }} style={[StyleSheet.absoluteFill, { opacity: 0.35 }]} resizeMode="cover" /> : null}
+      <Text style={[styles.promoTag, { fontSize: 22 * k, paddingHorizontal: 16 * k, paddingVertical: 6 * k }]}>🔥 АКЦИЯ</Text>
+      <Text style={[styles.promoTitle, { fontSize: 64 * k }]}>{p.title}</Text>
+      {!!p.text && <Text style={[styles.promoText, { fontSize: 30 * k }]}>{p.text}</Text>}
+    </View>
+  );
+}
+
+function ProductsSlide({ s, k, wide, cols }: { s: Extract<Slide, { kind: 'products' }>; k: number; wide: boolean; cols: number }) {
+  return (
+    <View style={{ flex: 1, gap: 10 * k }}>
+      <Text style={[styles.panelH, { fontSize: 24 * k }]}>
+        🛒 Баалар {s.pages > 1 ? <Text style={[styles.dim, { fontSize: 16 * k }]}>· {s.page}/{s.pages}</Text> : null}
+      </Text>
+      <View style={[styles.grid, { gap: 12 * k }]}>
+        {s.items.map((p) => (
+          <View key={p.id} style={[styles.card, { width: `${100 / cols - 2}%` as `${number}%`, padding: 10 * k, gap: 6 * k }]}>
+            <View style={[styles.pic, { aspectRatio: wide ? 16 / 9 : 4 / 3 }]}>
+              {p.imageUrl ? (
+                <Image source={{ uri: p.imageUrl }} style={StyleSheet.absoluteFill} resizeMode="contain" />
+              ) : p.image ? (
+                <Image source={p.image} style={StyleSheet.absoluteFill} resizeMode="contain" />
+              ) : (
+                <MaterialCommunityIcons name={p.icon} size={64 * k} color="#15803D" />
+              )}
+              {!!p.oldPrice && p.oldPrice > p.price && (
+                <Text style={[styles.sale, { fontSize: 16 * k }]}>−{Math.round((1 - p.price / p.oldPrice) * 100)}%</Text>
+              )}
+            </View>
+            <Text style={[styles.pName, { fontSize: 17 * k }]} numberOfLines={2}>
+              {p.name}
+            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
+              <Text style={[styles.price, { fontSize: 26 * k }]}>{formatPrice(p.price)}</Text>
+              {!!p.oldPrice && p.oldPrice > p.price && <Text style={[styles.old, { fontSize: 16 * k }]}>{formatPrice(p.oldPrice)}</Text>}
+            </View>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: '#0B1410' },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: '#14532D' },
+  brand: { color: '#fff', fontWeight: '900' },
+  branch: { color: '#BBF7D0', fontWeight: '700' },
+  clock: { color: '#fff', fontWeight: '900', fontVariant: ['tabular-nums'] },
+  date: { color: '#BBF7D0', fontWeight: '600' },
+  fullBtn: { padding: 6, opacity: 0.6 },
+  body: { flex: 1 },
+  panel: { backgroundColor: '#111C17', borderRadius: 18, padding: 14, gap: 10, flexShrink: 1 },
+  panelH: { color: '#fff', fontWeight: '900' },
+  dim: { color: '#9CA3AF' },
+  master: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#1A2821', borderRadius: 14 },
+  ava: { borderWidth: 3, backgroundColor: '#14532D', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  mName: { color: '#fff', fontWeight: '900' },
+  mState: { fontWeight: '800' },
+  mBig: { color: '#fff', fontWeight: '900', fontVariant: ['tabular-nums'] },
+  qrBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#1A2821', borderRadius: 14 },
+  qrT: { color: '#fff', fontWeight: '900' },
+  show: { flex: 1, backgroundColor: '#111C17', borderRadius: 18, padding: 16, paddingBottom: 34, overflow: 'hidden' },
+  promo: { flex: 1, borderRadius: 16, alignItems: 'center', justifyContent: 'center', padding: 30, gap: 18, overflow: 'hidden' },
+  promoTag: { color: '#fff', fontWeight: '900', backgroundColor: 'rgba(0,0,0,0.25)', borderRadius: 999, overflow: 'hidden' },
+  promoTitle: { color: '#fff', fontWeight: '900', textAlign: 'center' },
+  promoText: { color: '#fff', fontWeight: '700', textAlign: 'center', opacity: 0.95 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', alignContent: 'flex-start', justifyContent: 'space-between' },
+  card: { backgroundColor: '#fff', borderRadius: 14, flexGrow: 0 },
+  pic: { aspectRatio: 4 / 3, backgroundColor: '#F0FDF4', borderRadius: 10, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  sale: { position: 'absolute', top: 6, left: 6, backgroundColor: '#DC2626', color: '#fff', fontWeight: '900', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, overflow: 'hidden' },
+  pName: { color: '#111827', fontWeight: '800' },
+  price: { color: '#15803D', fontWeight: '900' },
+  old: { color: '#9CA3AF', textDecorationLine: 'line-through', fontWeight: '700' },
+  dots: { position: 'absolute', left: 0, right: 0, bottom: 12, flexDirection: 'row', gap: 6, justifyContent: 'center' },
+  dot: { backgroundColor: '#374151' },
+  pick: { alignItems: 'center', gap: 14, padding: 30 },
+  pickH: { color: '#fff', fontSize: 26, fontWeight: '900', textAlign: 'center' },
+  pickSub: { color: '#9CA3AF', fontSize: 16, marginBottom: 10 },
+  pickBtn: { backgroundColor: '#15803D', borderRadius: 14, paddingVertical: 18, paddingHorizontal: 28, minWidth: 320, alignItems: 'center' },
+  pickBtnT: { color: '#fff', fontSize: 20, fontWeight: '800' },
+});

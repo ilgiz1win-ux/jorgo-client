@@ -17,7 +17,8 @@ import { track } from '../lib/analytics';
 function RootStack() {
   const { t } = useT();
   // Логотип экраны кардарлар үчүн гана, админ панелде көрсөтүлбөйт
-  const isClient = useRef(APP_VARIANT === 'client' && !usePathname().startsWith('/admin')).current;
+  const path = usePathname();
+  const isClient = useRef(APP_VARIANT === 'client' && !path.startsWith('/admin') && !path.startsWith('/screen')).current;
   const showSplash = isClient;
   // Статистика: колдонмо ачылды (админ панелди эсептебейбиз)
   useEffect(() => {
@@ -62,6 +63,7 @@ function RootStack() {
         <Stack.Screen name="sell/new" options={{ title: t('ls.new') }} />
         <Stack.Screen name="sell/[id]" options={{ title: t('ls.title') }} />
         <Stack.Screen name="admin" options={{ headerShown: false }} />
+        <Stack.Screen name="screen" options={{ headerShown: false, title: 'Jorgo · экран' }} />
       </Stack>
       {showSplash && <SplashIntro />}
       {Platform.OS !== 'web' && <PushHandler />}
