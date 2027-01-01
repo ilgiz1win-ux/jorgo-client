@@ -4,7 +4,10 @@ import { supabase } from './supabase';
 
 // 053: электрондук кезек. Номер ар бир точкада күн сайын 101'ден башталат.
 export type QService = 'repair' | 'parts' | 'rent' | 'other';
-export type QStatus = 'waiting' | 'called' | 'done' | 'skipped' | 'cancelled';
+export type QStatus = 'waiting' | 'called' | 'serving' | 'done' | 'skipped' | 'cancelled';
+// online — колдонмодон; offline — точкадагы планшеттен же мастер кошкон
+export type QSource = 'online' | 'offline';
+export const sourceIcon = (s?: QSource) => (s === 'offline' ? '🏪' : '📱');
 export const Q_SERVICES: { id: QService; label: string; icon: string }[] = [
   { id: 'repair', label: 'Оңдоо', icon: '🔧' },
   { id: 'parts', label: 'Запчасть сатып алуу', icon: '⚙️' },
@@ -13,9 +16,10 @@ export const Q_SERVICES: { id: QService; label: string; icon: string }[] = [
 ];
 export const qServiceLabel = (s: QService) => Q_SERVICES.find((x) => x.id === s)?.label ?? '';
 
-export type Ticket = { id: string; number: number; branch: string; status: QStatus; service: QService; masterName: string; calledAt?: string; day: string; ahead: number };
-export type QBoard = { called: { number: number; masterName: string; calledAt: string }[]; waiting: number; next: number[] };
-export type Called = { id: string; number: number; service: QService; name: string; waiting: number };
+export type Ticket = { id: string; number: number; branch: string; status: QStatus; service: QService; note: string; source: QSource; masterName: string; calledAt?: string; day: string; ahead: number };
+export type QBoardItem = { number: number; service: QService; note: string; source: QSource };
+export type QBoard = { called: (QBoardItem & { masterName: string; calledAt: string; status: 'called' | 'serving' })[]; waiting: number; next: QBoardItem[]; done: number };
+export type Called = { id: string; number: number; service: QService; name: string; note: string; source: QSource; status: QStatus; waiting: number };
 
 type LT = Ticket & { name: string; userId?: string; masterId?: string; createdAt: string };
 const L_Q = 'jorgo.local.queue';
@@ -46,21 +50,22 @@ export async function myTicketId(): Promise<string | null> {
 }
 export const forgetMyTicket = () => AsyncStorage.removeItem(L_MY).catch(() => {});
 
-export async function takeTicket(branch: string, service: QService, name: string, opts: { remember?: boolean; userId?: string } = {}): Promise<{ id: string; number: number; ahead: number }> {
+export async function takeTicket(branch: string, service: QService, name: string, note: string, opts: { remember?: boolean; userId?: string; source?: QSource } = {}): Promise<{ id: string; number: number; ahead: number }> {
+  const source: QSource = opts.source ?? 'online';
   let r: { id: string; number: number; ahead: number };
   if (!supabase) {
     const all = await read<LT[]>(L_Q, []);
-    const mine = opts.userId ? all.find((t) => t.day === today() && t.userId === opts.userId && t.branch === branch && (t.status === 'waiting' || t.status === 'called')) : undefined;
+    const mine = opts.userId ? all.find((t) => t.day === today() && t.userId === opts.userId && t.branch === branch && (t.status === 'waiting' || t.status === 'called' || t.status === 'serving')) : undefined;
     if (mine) r = { id: mine.id, number: mine.number, ahead: aheadOf(all, mine) };
     else {
       const n = Math.max(100, ...all.filter((t) => t.day === today() && t.branch === branch).map((t) => t.number)) + 1;
-      const t: LT = { id: 'q' + Date.now(), number: n, branch, status: 'waiting', service, masterName: '', day: today(), ahead: 0, name: name.trim(), userId: opts.userId, createdAt: new Date().toISOString() };
+      const t: LT = { id: 'q' + Date.now(), number: n, branch, status: 'waiting', service, note: note.trim().slice(0, 120), source, masterName: '', day: today(), ahead: 0, name: name.trim(), userId: opts.userId, createdAt: new Date().toISOString() };
       all.push(t);
       await write(L_Q, all);
       r = { id: t.id, number: n, ahead: aheadOf(all, t) };
     }
   } else {
-    const { data, error } = await supabase.rpc('queue_take', { p_branch: branch, p_service: service, p_name: name.trim() });
+    const { data, error } = await supabase.rpc('queue_take', { p_branch: branch, p_service: service, p_name: name.trim(), p_note: note.trim().slice(0, 120), p_source: source });
     if (error) fail(error.message);
     r = data as { id: string; number: number; ahead: number };
   }
@@ -78,7 +83,7 @@ export async function fetchTicket(id: string): Promise<Ticket | null> {
   if (error) fail(error.message);
   if (!data) return null;
   const d = data as Ticket & { calledAt: string | null };
-  return { ...d, calledAt: d.calledAt ?? undefined, masterName: d.masterName ?? '' };
+  return { ...d, calledAt: d.calledAt ?? undefined, masterName: d.masterName ?? '', note: d.note ?? '', source: d.source ?? 'online' };
 }
 
 export async function cancelTicket(id: string): Promise<void> {
@@ -94,10 +99,16 @@ export async function cancelTicket(id: string): Promise<void> {
 export async function fetchQueueBoard(branch: string): Promise<QBoard> {
   if (!supabase) {
     const l = (await localToday()).filter((t) => !branch || t.branch === branch);
+    const item = (t: LT): QBoardItem => ({ number: t.number, service: t.service, note: t.note ?? '', source: t.source ?? 'online' });
     return {
-      called: l.filter((t) => t.status === 'called').sort((a, b) => (b.calledAt ?? '').localeCompare(a.calledAt ?? '')).slice(0, 6).map((t) => ({ number: t.number, masterName: t.masterName, calledAt: t.calledAt ?? '' })),
+      called: l
+        .filter((t) => t.status === 'called' || t.status === 'serving')
+        .sort((a, b) => (b.calledAt ?? '').localeCompare(a.calledAt ?? ''))
+        .slice(0, 8)
+        .map((t) => ({ ...item(t), masterName: t.masterName, calledAt: t.calledAt ?? '', status: t.status as 'called' | 'serving' })),
       waiting: l.filter((t) => t.status === 'waiting').length,
-      next: l.filter((t) => t.status === 'waiting').map((t) => t.number).sort((a, b) => a - b).slice(0, 8),
+      next: l.filter((t) => t.status === 'waiting').sort((a, b) => a.number - b.number).slice(0, 12).map(item),
+      done: l.filter((t) => t.status === 'done').length,
     };
   }
   const { data, error } = await supabase.rpc('queue_board', { p_branch: branch });
@@ -110,18 +121,18 @@ export async function callNext(branch: string, master: { id: string; name: strin
   if (!supabase) {
     const all = await read<LT[]>(L_Q, []);
     const now = new Date().toISOString();
-    for (const t of all) if (t.day === today() && t.branch === branch && t.status === 'called' && t.masterId === master.id) t.status = 'done';
+    for (const t of all) if (t.day === today() && t.branch === branch && (t.status === 'called' || t.status === 'serving') && t.masterId === master.id) t.status = 'done';
     const next = all.filter((t) => t.day === today() && t.branch === branch && t.status === 'waiting').sort((a, b) => a.number - b.number)[0];
     if (next) Object.assign(next, { status: 'called', calledAt: now, masterId: master.id, masterName: master.name });
     await write(L_Q, all);
     if (!next) return null;
-    return { id: next.id, number: next.number, service: next.service, name: next.name, waiting: all.filter((t) => t.day === today() && t.branch === branch && t.status === 'waiting').length };
+    return { id: next.id, number: next.number, service: next.service, name: next.name, note: next.note ?? '', source: next.source ?? 'online', status: 'called', waiting: all.filter((t) => t.day === today() && t.branch === branch && t.status === 'waiting').length };
   }
   const { data, error } = await supabase.rpc('queue_call_next', { p_branch: branch });
   if (error) fail(error.message);
   return (data as Called | null) ?? null;
 }
-export async function setTicket(id: string, status: 'done' | 'skipped' | 'called'): Promise<void> {
+export async function setTicket(id: string, status: 'done' | 'skipped' | 'called' | 'serving'): Promise<void> {
   if (!supabase) {
     const all = await read<LT[]>(L_Q, []);
     return write(L_Q, all.map((t) => (t.id === id ? { ...t, status, calledAt: status === 'called' ? new Date().toISOString() : t.calledAt } : t)));
@@ -132,11 +143,22 @@ export async function setTicket(id: string, status: 'done' | 'skipped' | 'called
 // Мастердин азыр чакырып турган номери
 export async function myCalled(masterId: string): Promise<Called | null> {
   if (!supabase) {
-    const t = (await localToday()).find((x) => x.status === 'called' && x.masterId === masterId);
-    return t ? { id: t.id, number: t.number, service: t.service, name: t.name, waiting: 0 } : null;
+    const t = (await localToday()).find((x) => (x.status === 'called' || x.status === 'serving') && x.masterId === masterId);
+    return t ? { id: t.id, number: t.number, service: t.service, name: t.name, note: t.note ?? '', source: t.source ?? 'online', status: t.status, waiting: 0 } : null;
   }
-  const { data } = await supabase.from('queue_tickets').select('id, number, service, name').eq('day', today()).eq('status', 'called').eq('master_id', masterId).order('called_at', { ascending: false }).limit(1).maybeSingle();
+  const { data } = await supabase.from('queue_tickets').select('id, number, service, name, note, source, status').eq('day', today()).in('status', ['called', 'serving']).eq('master_id', masterId).order('called_at', { ascending: false }).limit(1).maybeSingle();
   return data ? { ...(data as Omit<Called, 'waiting'>), waiting: 0 } : null;
+}
+
+// Мастер / админ: телефону жок кардарга офлайн номер
+export async function addOffline(branch: string, service: QService, name: string, note: string): Promise<{ id: string; number: number }> {
+  if (!supabase) {
+    const r = await takeTicket(branch, service, name, note, { remember: false, source: 'offline' });
+    return { id: r.id, number: r.number };
+  }
+  const { data, error } = await supabase.rpc('queue_add_offline', { p_branch: branch, p_service: service, p_name: name.trim(), p_note: note.trim().slice(0, 120) });
+  if (error) fail(error.message);
+  return data as { id: string; number: number };
 }
 
 // Браузерде кыска үн (номер чакырылганда)

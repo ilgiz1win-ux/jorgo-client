@@ -9,7 +9,7 @@ import { useContent } from '../context/ContentContext';
 import type { Product, Promo } from '../data/products';
 import { formatPrice } from '../lib/format';
 import { hhmm } from '../lib/masterWork';
-import { beep, fetchQueueBoard, QBoard } from '../lib/queue';
+import { beep, fetchQueueBoard, QBoard, qServiceLabel, sourceIcon } from '../lib/queue';
 import { BoardMaster, fetchBoard } from '../lib/screen';
 
 // Точкадагы экран (телевизор / планшет): ким жумушта, бүгүн канча иштеди, акциялар жана товарлардын баалары.
@@ -157,7 +157,8 @@ export default function BranchScreen() {
     const load = () =>
       fetchQueueBoard(branch === ALL ? '' : branch)
         .then((q) => {
-          const top = q.called[0] ? `${q.called[0].number}@${q.called[0].calledAt}` : null;
+          const c0 = q.called.find((c) => c.status === 'called');
+          const top = c0 ? `${c0.number}@${c0.calledAt}` : null;
           if (top && lastCall.current !== null && top !== lastCall.current) {
             beep();
             setFlash(true);
@@ -271,24 +272,36 @@ export default function BranchScreen() {
         </View>
 
         <View style={{ flex: 1, gap: 16 * k }}>
-        {/* Кезек */}
+        {/* Кезек: чакырылган / жасалып жаткан номерлер жана кийинкилер */}
         {queue && (queue.called.length > 0 || queue.waiting > 0) && (
           <View style={[styles.queue, { padding: 14 * k, gap: 16 * k }, flash && styles.queueFlash]}>
-            <View style={{ flex: 1, gap: 6 * k }}>
-              <Text style={[styles.dim, { fontSize: 16 * k, fontWeight: '800' }]}>🔔 КАБЫЛ АЛУУДА</Text>
+            <View style={{ flex: 1, gap: 8 * k }}>
+              <Text style={[styles.dim, { fontSize: 16 * k, fontWeight: '800' }]}>🎫 КЕЗЕК · КАБЫЛ АЛУУДА</Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 * k }}>
                 {queue.called.length === 0 && <Text style={[styles.dim, { fontSize: 20 * k }]}>—</Text>}
-                {queue.called.slice(0, wide ? 4 : 3).map((c, i) => (
-                  <View key={c.number} style={[styles.qCall, { paddingHorizontal: 14 * k, paddingVertical: 6 * k }, i === 0 && { backgroundColor: '#15803D' }]}>
-                    <Text style={[styles.qNum, { fontSize: (i === 0 ? 46 : 30) * k }]}>{c.number}</Text>
-                    <Text style={[styles.qTo, { fontSize: (i === 0 ? 20 : 15) * k }]}>→ {c.masterName}</Text>
-                  </View>
-                ))}
+                {queue.called.slice(0, wide ? 3 : 2).map((c) => {
+                  const srv = c.status === 'serving';
+                  return (
+                    <View key={c.number} style={[styles.qCall, { padding: 10 * k, gap: 2 * k }, srv ? styles.qServing : styles.qCalled]}>
+                      <Text style={[styles.qState, { fontSize: 14 * k }]}>{srv ? '🔧 ЖАСАЛЫП ЖАТАТ' : '🔔 ЧАКЫРЫЛДЫ'}</Text>
+                      <Text style={[styles.qNum, { fontSize: 44 * k }]}>
+                        {c.number} <Text style={[styles.qTo, { fontSize: 20 * k }]}>→ {c.masterName}</Text>
+                      </Text>
+                      <Text style={[styles.qWork, { fontSize: 16 * k }]} numberOfLines={1}>
+                        {sourceIcon(c.source)} {c.note || qServiceLabel(c.service)}
+                      </Text>
+                    </View>
+                  );
+                })}
               </View>
             </View>
-            <View style={{ alignItems: 'flex-end', gap: 4 * k }}>
+            <View style={{ width: wide ? '34%' : '40%', gap: 4 * k }}>
               <Text style={[styles.dim, { fontSize: 15 * k, fontWeight: '800' }]}>КҮТҮП ЖАТАТ: {queue.waiting}</Text>
-              {queue.next.length > 0 && <Text style={[styles.qNext, { fontSize: 22 * k }]}>{queue.next.slice(0, 5).join('  ')}</Text>}
+              {queue.next.slice(0, 5).map((n) => (
+                <Text key={n.number} style={[styles.qNextRow, { fontSize: 17 * k }]} numberOfLines={1}>
+                  <Text style={[styles.qNext, { fontSize: 22 * k }]}>{n.number}</Text> {sourceIcon(n.source)} {n.note || qServiceLabel(n.service)}
+                </Text>
+              ))}
             </View>
           </View>
         )}
@@ -390,7 +403,12 @@ const styles = StyleSheet.create({
   old: { color: '#9CA3AF', textDecorationLine: 'line-through', fontWeight: '700' },
   queue: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#111C17', borderRadius: 18, borderWidth: 2, borderColor: '#14532D' },
   queueFlash: { borderColor: '#FACC15', backgroundColor: '#1F2A10' },
-  qCall: { flexDirection: 'row', alignItems: 'baseline', gap: 8, backgroundColor: '#1A2821', borderRadius: 12 },
+  qCall: { backgroundColor: '#1A2821', borderRadius: 12, borderWidth: 2, minWidth: 220, flexShrink: 1 },
+  qCalled: { borderColor: '#22C55E', backgroundColor: '#14532D' },
+  qServing: { borderColor: '#3B82F6', backgroundColor: '#172554' },
+  qState: { color: '#E5E7EB', fontWeight: '900', letterSpacing: 0.5 },
+  qWork: { color: '#F3F4F6', fontWeight: '700' },
+  qNextRow: { color: '#D1D5DB', fontWeight: '700' },
   qNum: { color: '#fff', fontWeight: '900', fontVariant: ['tabular-nums'] },
   qTo: { color: '#BBF7D0', fontWeight: '800' },
   qNext: { color: '#fff', fontWeight: '900', fontVariant: ['tabular-nums'] },

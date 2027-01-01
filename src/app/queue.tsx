@@ -1,11 +1,19 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button, Card, Chip, Field } from '../components/ui';
 import { colors, radius } from '../config/theme';
 import { useAccount } from '../context/AccountContext';
 import { useContent } from '../context/ContentContext';
 import { beep, cancelTicket, fetchTicket, myTicketId, Q_SERVICES, QService, qServiceLabel, takeTicket, Ticket } from '../lib/queue';
+
+// Тез тандоо: эмне иш керек
+const QUICK: Record<QService, string[]> = {
+  repair: ['Тормоз', 'Дөңгөлөк / камера', 'Батарея / заряд', 'Мотор', 'Контроллер', 'Диагностика'],
+  parts: ['Камера', 'Покрышка', 'Заряддагыч', 'Тормоз колодка', 'Батарея'],
+  rent: ['Ижарага алуу', 'Велосипед кайтаруу', 'Ижараны узартуу'],
+  other: ['Кеңеш', 'Велосипед сатып алуу', 'Кепилдик'],
+};
 
 // Электрондук кезек: кардар номер алат (мисалы 310), кезеги келгенде билдирме жана үн.
 // ?kiosk=1&branch=<точка> — точкадагы планшет: басып номер алат, номер 15 секунд чоң көрүнөт.
@@ -27,6 +35,7 @@ function CustomerQueue({ initialBranch }: { initialBranch?: string }) {
   const [branch, setBranch] = useState(initialBranch ?? '');
   const [service, setService] = useState<QService>('repair');
   const [name, setName] = useState(profile?.fullName ?? '');
+  const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const lastStatus = useRef<string | null>(null);
@@ -49,7 +58,7 @@ function CustomerQueue({ initialBranch }: { initialBranch?: string }) {
     setBusy(true);
     setErr(null);
     try {
-      await takeTicket(branch, service, name, { userId: profile?.id });
+      await takeTicket(branch, service, name, note, { userId: profile?.id, source: 'online' });
       await load();
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Ката');
@@ -58,7 +67,7 @@ function CustomerQueue({ initialBranch }: { initialBranch?: string }) {
   };
 
   if (ticket === undefined) return <ActivityIndicator style={{ marginTop: 40 }} color={colors.primary} />;
-  const active = ticket && (ticket.status === 'waiting' || ticket.status === 'called');
+  const active = ticket && (ticket.status === 'waiting' || ticket.status === 'called' || ticket.status === 'serving');
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }}>
@@ -80,9 +89,17 @@ function CustomerQueue({ initialBranch }: { initialBranch?: string }) {
             <Text style={styles.lbl}>Эмне үчүн?</Text>
             <View style={styles.row}>
               {Q_SERVICES.map((s) => (
-                <Chip key={s.id} label={`${s.icon} ${s.label}`} active={service === s.id} onPress={() => setService(s.id)} />
+                <Chip key={s.id} label={`${s.icon} ${s.label}`} active={service === s.id} onPress={() => { setService(s.id); setNote(''); }} />
               ))}
             </View>
+            <Text style={styles.lbl}>Эмне иш керек?</Text>
+            <View style={styles.row}>
+              {QUICK[service].map((q) => (
+                <Chip key={q} label={q} active={note === q} onPress={() => setNote(note === q ? '' : q)} />
+              ))}
+            </View>
+            <Field label="Же өзүңүз жазыңыз" value={note} onChangeText={setNote} maxLength={120} placeholder="Мисалы: арткы тормоз иштебейт" />
+            <Text style={styles.muted}>Бул жазуу точкадагы экранда номериңиз менен көрүнөт — атыңызды же телефонуңузду жазбаңыз.</Text>
             <Field label="Атыңыз (милдеттүү эмес)" value={name} onChangeText={setName} maxLength={60} placeholder="Мисалы: Бакыт" />
             {!!err && <Text style={{ color: colors.danger, fontWeight: '700' }}>{err}</Text>}
             <Button title={busy ? '…' : 'Номер алуу'} icon="ticket-confirmation" onPress={take} disabled={busy || !branch} />
@@ -94,7 +111,7 @@ function CustomerQueue({ initialBranch }: { initialBranch?: string }) {
 }
 
 function TicketCard({ t, onCancel }: { t: Ticket; onCancel: () => void }) {
-  const called = t.status === 'called';
+  const called = t.status === 'called' || t.status === 'serving';
   const [ask, setAsk] = useState(false);
   return (
     <Card style={[styles.ticket, called && { backgroundColor: '#DCFCE7', borderColor: colors.success }]}>
@@ -103,7 +120,10 @@ function TicketCard({ t, onCancel }: { t: Ticket; onCancel: () => void }) {
       <Text style={styles.tSub}>
         📍 {t.branch} · {qServiceLabel(t.service)}
       </Text>
-      {called ? (
+      {!!t.note && <Text style={styles.noteT}>📝 {t.note}</Text>}
+      {t.status === 'serving' ? (
+        <Text style={styles.calledT}>🔧 Ишиңиз жасалып жатат{t.masterName ? ` · ${t.masterName}` : ''}</Text>
+      ) : called ? (
         <Text style={styles.calledT}>🔔 Кезегиңиз келди!{t.masterName ? `\nМастер ${t.masterName} сизди күтүп жатат` : ''}</Text>
       ) : (
         <Text style={styles.ahead}>{t.ahead === 0 ? '👉 Сиз кийинкисиз' : `Алдыңызда ${t.ahead} адам`}</Text>
@@ -124,9 +144,11 @@ function TicketCard({ t, onCancel }: { t: Ticket; onCancel: () => void }) {
   );
 }
 
-// Точкадагы планшет
+// Точкадагы планшет (офлайн номер): 1) эмне үчүн 2) эмне иш (тез тандоо же жазуу) 3) номер
 function Kiosk({ branch }: { branch: string }) {
-  const [shown, setShown] = useState<{ number: number; ahead: number } | null>(null);
+  const [shown, setShown] = useState<{ number: number; ahead: number; note: string } | null>(null);
+  const [svc, setSvc] = useState<QService | null>(null);
+  const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
@@ -134,17 +156,25 @@ function Kiosk({ branch }: { branch: string }) {
     document.documentElement.classList.add('tv');
     return () => document.documentElement.classList.remove('tv');
   }, []);
+  // Эч ким баспаса баш бетке кайтат
   useEffect(() => {
-    if (!shown) return;
-    const t = setTimeout(() => setShown(null), 15000);
+    if (!shown && !svc) return;
+    const t = setTimeout(() => {
+      setShown(null);
+      setSvc(null);
+      setNote('');
+    }, shown ? 15000 : 60000);
     return () => clearTimeout(t);
-  }, [shown]);
-  const take = async (s: QService) => {
+  }, [shown, svc, note]);
+  const take = async () => {
+    if (!svc) return;
     setBusy(true);
     setErr(null);
     try {
-      const r = await takeTicket(branch, s, '', { remember: false });
-      setShown({ number: r.number, ahead: r.ahead });
+      const r = await takeTicket(branch, svc, '', note, { remember: false, source: 'offline' });
+      setShown({ number: r.number, ahead: r.ahead, note });
+      setSvc(null);
+      setNote('');
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Ката');
     }
@@ -157,21 +187,40 @@ function Kiosk({ branch }: { branch: string }) {
         <Pressable style={styles.kShow} onPress={() => setShown(null)} accessibilityRole="button">
           <Text style={styles.kLbl}>Сиздин номериңиз</Text>
           <Text style={styles.kNum}>{shown.number}</Text>
+          {!!shown.note && <Text style={styles.kSub}>📝 {shown.note}</Text>}
           <Text style={styles.kSub}>{shown.ahead === 0 ? 'Сиз кийинкисиз' : `Алдыңызда ${shown.ahead} адам`}</Text>
           <Text style={styles.kHint}>📸 Номериңизди эстеп калыңыз же сүрөткө тартып алыңыз. Экрандан чакырылганын караңыз.</Text>
         </Pressable>
+      ) : svc ? (
+        <View style={{ gap: 16, alignItems: 'center', width: '100%', maxWidth: 820 }}>
+          <Text style={styles.kTitle}>Эмне иш керек?</Text>
+          <View style={[styles.row, { justifyContent: 'center' }]}>
+            {QUICK[svc].map((q) => (
+              <Pressable key={q} onPress={() => setNote(note === q ? '' : q)} style={[styles.kChip, note === q && styles.kChipOn]} accessibilityRole="button">
+                <Text style={styles.kChipT}>{q}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <TextInput style={styles.kIn} value={note} onChangeText={setNote} maxLength={120} placeholder="Же бул жерге жазыңыз…" placeholderTextColor="#6B7280" />
+          <Pressable style={[styles.kBtn, busy && { opacity: 0.6 }]} disabled={busy} onPress={take} accessibilityRole="button">
+            <Text style={styles.kBtnT}>🎫 Номер алуу</Text>
+          </Pressable>
+          <Pressable onPress={() => { setSvc(null); setNote(''); }} accessibilityRole="button">
+            <Text style={{ color: '#9CA3AF', fontSize: 22, fontWeight: '800' }}>← Артка</Text>
+          </Pressable>
+          {!!err && <Text style={{ color: '#FCA5A5', fontSize: 20, fontWeight: '800' }}>{err}</Text>}
+        </View>
       ) : (
         <View style={{ gap: 18, alignItems: 'center', width: '100%', maxWidth: 720 }}>
           <Text style={styles.kTitle}>🎫 Кезек алуу</Text>
           <Text style={styles.kSub}>📍 {branch} · Эмне үчүн келдиңиз?</Text>
           {Q_SERVICES.map((s) => (
-            <Pressable key={s.id} style={[styles.kBtn, busy && { opacity: 0.6 }]} disabled={busy} onPress={() => take(s.id)} accessibilityRole="button">
+            <Pressable key={s.id} style={styles.kBtn} onPress={() => setSvc(s.id)} accessibilityRole="button">
               <Text style={styles.kBtnT}>
                 {s.icon} {s.label}
               </Text>
             </Pressable>
           ))}
-          {!!err && <Text style={{ color: '#FCA5A5', fontSize: 20, fontWeight: '800' }}>{err}</Text>}
         </View>
       )}
     </View>
@@ -188,12 +237,17 @@ const styles = StyleSheet.create({
   num: { fontSize: 96, fontWeight: '900', color: colors.primary, letterSpacing: 2 },
   tSub: { color: colors.text, fontWeight: '700' },
   ahead: { fontSize: 20, fontWeight: '900', color: colors.text },
+  noteT: { fontSize: 16, fontWeight: '700', color: colors.text, textAlign: 'center' },
   calledT: { fontSize: 20, fontWeight: '900', color: colors.success, textAlign: 'center' },
   kiosk: { flex: 1, backgroundColor: '#0B1410', alignItems: 'center', justifyContent: 'center', padding: 24 },
   kTitle: { color: '#fff', fontSize: 44, fontWeight: '900' },
   kSub: { color: '#BBF7D0', fontSize: 24, fontWeight: '700', textAlign: 'center' },
   kBtn: { width: '100%', backgroundColor: '#15803D', borderRadius: radius.lg, paddingVertical: 28, alignItems: 'center' },
   kBtnT: { color: '#fff', fontSize: 30, fontWeight: '900' },
+  kChip: { borderWidth: 2, borderColor: '#15803D', borderRadius: 999, paddingHorizontal: 22, paddingVertical: 14 },
+  kChipOn: { backgroundColor: '#15803D' },
+  kChipT: { color: '#fff', fontSize: 22, fontWeight: '800' },
+  kIn: { width: '100%', backgroundColor: '#fff', borderRadius: radius.lg, paddingHorizontal: 18, paddingVertical: 16, fontSize: 22 },
   kShow: { alignItems: 'center', gap: 14 },
   kLbl: { color: '#BBF7D0', fontSize: 30, fontWeight: '800' },
   kNum: { color: '#fff', fontSize: 180, fontWeight: '900', letterSpacing: 4 },
