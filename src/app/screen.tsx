@@ -273,18 +273,22 @@ export default function BranchScreen() {
 
         <View style={{ flex: 1, gap: 16 * k }}>
         {/* Кезек: чакырылган / жасалып жаткан номерлер жана кийинкилер */}
-        {queue && (queue.called.length > 0 || queue.waiting > 0) && (
+        {queue && (queue.called.length > 0 || queue.waiting > 0 || queue.closed) && (
           <View style={[styles.queue, { padding: 14 * k, gap: 16 * k }, flash && styles.queueFlash]}>
             <View style={{ flex: 1, gap: 8 * k }}>
               <Text style={[styles.dim, { fontSize: 16 * k, fontWeight: '800' }]}>🎫 КЕЗЕК · КАБЫЛ АЛУУДА</Text>
+              {queue.closed && (
+                <Text style={[styles.qClosed, { fontSize: 18 * k, padding: 8 * k }]}>🧹 {queue.closeHour}:00 — уборка. Бүгүнкү кезек жабылды, күтүп жаткандар эртеңки кезекке ошол эле номери менен жылды.</Text>
+              )}
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 * k }}>
                 {queue.called.length === 0 && <Text style={[styles.dim, { fontSize: 20 * k }]}>—</Text>}
-                {queue.called.slice(0, wide ? 3 : 2).map((c) => {
+                {queue.called.slice(0, wide ? 4 : 3).map((c) => {
                   const srv = c.status === 'serving';
+                  const hold = c.status === 'hold';
                   return (
-                    <View key={c.number} style={[styles.qCall, { padding: 10 * k, gap: 2 * k }, srv ? styles.qServing : styles.qCalled]}>
-                      <Text style={[styles.qState, { fontSize: 14 * k }]}>{srv ? '🔧 ЖАСАЛЫП ЖАТАТ' : '🔔 ЧАКЫРЫЛДЫ'}</Text>
-                      <Text style={[styles.qNum, { fontSize: 44 * k }]}>
+                    <View key={c.number} style={[styles.qCall, { padding: 10 * k, gap: 2 * k }, hold ? styles.qHold : srv ? styles.qServing : styles.qCalled]}>
+                      <Text style={[styles.qState, { fontSize: 14 * k }]}>{hold ? '⏸ ЖООП КҮТҮЛҮҮДӨ' : srv ? '🔧 ЖАСАЛЫП ЖАТАТ' : '🔔 ЧАКЫРЫЛДЫ'}</Text>
+                      <Text style={[styles.qNum, { fontSize: 38 * k }]}>
                         {c.number} <Text style={[styles.qTo, { fontSize: 20 * k }]}>→ {c.masterName}</Text>
                       </Text>
                       <Text style={[styles.qWork, { fontSize: 16 * k }]} numberOfLines={1}>
@@ -296,7 +300,7 @@ export default function BranchScreen() {
               </View>
             </View>
             <View style={{ width: wide ? '34%' : '40%', gap: 4 * k }}>
-              <Text style={[styles.dim, { fontSize: 15 * k, fontWeight: '800' }]}>КҮТҮП ЖАТАТ: {queue.waiting}</Text>
+              <Text style={[styles.dim, { fontSize: 15 * k, fontWeight: '800' }]}>{queue.closed ? 'ЭРТЕҢКИ КЕЗЕК' : 'КҮТҮП ЖАТАТ'}: {queue.waiting}</Text>
               {queue.next.slice(0, 5).map((n) => (
                 <Text key={n.number} style={[styles.qNextRow, { fontSize: 17 * k }]} numberOfLines={1}>
                   <Text style={[styles.qNext, { fontSize: 22 * k }]}>{n.number}</Text> {sourceIcon(n.source)} {n.note || qServiceLabel(n.service)}
@@ -405,6 +409,8 @@ const styles = StyleSheet.create({
   queueFlash: { borderColor: '#FACC15', backgroundColor: '#1F2A10' },
   qCall: { backgroundColor: '#1A2821', borderRadius: 12, borderWidth: 2, minWidth: 220, flexShrink: 1 },
   qCalled: { borderColor: '#22C55E', backgroundColor: '#14532D' },
+  qHold: { borderColor: '#F59E0B', backgroundColor: '#3B2A07' },
+  qClosed: { color: '#FDE68A', backgroundColor: '#1E293B', borderRadius: 10, fontWeight: '800' },
   qServing: { borderColor: '#3B82F6', backgroundColor: '#172554' },
   qState: { color: '#E5E7EB', fontWeight: '900', letterSpacing: 0.5 },
   qWork: { color: '#F3F4F6', fontWeight: '700' },

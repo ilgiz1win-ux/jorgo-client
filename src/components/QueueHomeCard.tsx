@@ -3,7 +3,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, radius } from '../config/theme';
-import { fetchTicket, myTicketId, Ticket } from '../lib/queue';
+import { fetchTicket, isOpenTicket, myTicketId, Ticket } from '../lib/queue';
 
 // Башкы бет: кезек алуу же алган номериңиз (жаңыланып турат)
 export function QueueHomeCard() {
@@ -14,7 +14,7 @@ export function QueueHomeCard() {
       const load = async () => {
         const id = await myTicketId();
         const x = id ? await fetchTicket(id).catch(() => null) : null;
-        if (on) setT(x && (x.status === 'waiting' || x.status === 'called' || x.status === 'serving') ? x : null);
+        if (on) setT(x && isOpenTicket(x.status) ? x : null);
       };
       load();
       const i = setInterval(load, 15000);
@@ -24,7 +24,7 @@ export function QueueHomeCard() {
       };
     }, []),
   );
-  const called = t?.status === 'called' || t?.status === 'serving';
+  const called = t?.status === 'called' || t?.status === 'serving' || t?.status === 'hold';
   return (
     <Pressable onPress={() => router.push('/queue')} style={[styles.card, t && styles.active, called && styles.called]} accessibilityRole="button">
       <MaterialCommunityIcons name="ticket-confirmation" size={30} color={called ? colors.success : colors.primary} />
@@ -34,7 +34,7 @@ export function QueueHomeCard() {
             <Text style={styles.h}>
               Номериңиз: <Text style={{ color: called ? colors.success : colors.primary }}>{t.number}</Text>
             </Text>
-            <Text style={styles.sub}>{t.status === 'serving' ? `🔧 Ишиңиз жасалып жатат${t.masterName ? ` · ${t.masterName}` : ''}` : called ? `🔔 Кезегиңиз келди${t.masterName ? ` · ${t.masterName}` : ''}` : t.ahead === 0 ? 'Сиз кийинкисиз' : `Алдыңызда ${t.ahead} адам · ${t.branch}`}</Text>
+            <Text style={styles.sub}>{t.status === 'hold' ? `⏸ Мастер ${t.masterName} жообуңузду күтүп жатат` : t.status === 'serving' ? `🔧 Ишиңиз жасалып жатат${t.masterName ? ` · ${t.masterName}` : ''}` : called ? `🔔 Кезегиңиз келди${t.masterName ? ` · ${t.masterName}` : ''}` : t.ahead === 0 ? 'Сиз кийинкисиз' : `Алдыңызда ${t.ahead} адам · ${t.branch}`}</Text>
           </>
         ) : (
           <>

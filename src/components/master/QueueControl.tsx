@@ -1,25 +1,32 @@
 import { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { colors, radius } from '../../config/theme';
-import { addOffline, Called, callNext, fetchQueueBoard, myCalled, Q_SERVICES, QBoard, QService, qServiceLabel, setTicket, sourceIcon } from '../../lib/queue';
+import { addOffline, Called, callNext, fetchQueueBoard, MAX_ACTIVE, myActive, phoneOk, Q_SERVICES, QBoard, QService, QSet, qServiceLabel, setTicket, sourceIcon } from '../../lib/queue';
 import { Button, Card, Chip } from '../ui';
 
-// Мастер: кезек. Чакыруу → «Кардар келди, иш башталды» → «Бүттү». Телефону жок кардарга офлайн номер берет.
+const ST: Record<string, { t: string; bg: string; c: string }> = {
+  called: { t: '🔔 Чакырылды — келе жатат', bg: '#DCFCE7', c: colors.success },
+  serving: { t: '🔧 Жасалып жатат', bg: '#DBEAFE', c: '#1D4ED8' },
+  hold: { t: '⏸ Кардардын жообун күтүп жатат', bg: '#FEF3C7', c: '#B45309' },
+};
+
+// Мастер: кезек. Бир убакта 3 кардарга чейин. Телефону жок кардарга офлайн номер берет.
 export function QueueControl({ master }: { master: { id: string; name: string; branch: string } }) {
   const [board, setBoard] = useState<QBoard | null>(null);
-  const [cur, setCur] = useState<Called | null>(null);
+  const [mine, setMine] = useState<Called[]>([]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [svc, setSvc] = useState<QService>('repair');
   const [note, setNote] = useState('');
   const [name, setName] = useState('');
-  const [given, setGiven] = useState<number | null>(null);
+  const [phone, setPhone] = useState('');
+  const [given, setGiven] = useState<{ number: number; later: boolean } | null>(null);
 
   const load = useCallback(() => {
     if (!master.branch) return;
     fetchQueueBoard(master.branch).then(setBoard).catch((e) => setMsg(e instanceof Error ? e.message : String(e)));
-    myCalled(master.id).then(setCur).catch(() => {});
+    myActive(master.id).then(setMine).catch(() => {});
   }, [master.branch, master.id]);
   useEffect(() => {
     load();
@@ -39,40 +46,57 @@ export function QueueControl({ master }: { master: { id: string; name: string; b
   };
   if (!master.branch) return null;
   const waiting = board?.waiting ?? 0;
-  const serving = cur?.status === 'serving';
+  const full = mine.length >= MAX_ACTIVE;
+  const set = (id: string, s: QSet) => run(() => setTicket(id, s));
 
   return (
     <Card style={{ gap: 10 }}>
-      <Text style={styles.h}>🎫 Кезек · 📍 {master.branch}</Text>
+      <Text style={styles.h}>
+        🎫 Кезек · 📍 {master.branch} · сизде {mine.length}/{MAX_ACTIVE}
+      </Text>
+      {board?.closed && <Text style={styles.night}>🧹 {board.closeHour}:00 — уборка. Кезек жабык; күтүп жаткандар эртеңкиге жылды. Колуңуздагы кардарларды бүтүрүңүз.</Text>}
 
-      {cur && (
-        <View style={[styles.cur, serving && { backgroundColor: '#DBEAFE' }]}>
-          <Text style={styles.curL}>{serving ? '🔧 Жасалып жатат' : '🔔 Чакырдыңыз — кардар келе жатат'}</Text>
-          <Text style={[styles.curN, serving && { color: '#1D4ED8' }]}>
-            {cur.number} <Text style={{ fontSize: 18 }}>{sourceIcon(cur.source)}</Text>
-          </Text>
-          <Text style={styles.line}>
-            {qServiceLabel(cur.service)}
-            {cur.name ? ` · ${cur.name}` : ''}
-          </Text>
-          {!!cur.note && <Text style={styles.note}>📝 {cur.note}</Text>}
-          {!serving && <Button title="Кардар келди — иш башталды" icon="wrench" onPress={() => run(() => setTicket(cur.id, 'serving'))} disabled={busy} style={{ width: '100%' }} />}
-          <View style={styles.row}>
-            {!serving && <Button title="Кайра чакыруу" icon="bell-ring" variant="outline" onPress={() => run(() => setTicket(cur.id, 'called'))} disabled={busy} style={{ flex: 1 }} />}
-            {!serving && <Button title="Келген жок" variant="outline" onPress={() => run(() => setTicket(cur.id, 'skipped'))} disabled={busy} style={{ flex: 1 }} />}
+      {mine.map((c) => {
+        const st = ST[c.status] ?? ST.called;
+        return (
+          <View key={c.id} style={[styles.cur, { backgroundColor: st.bg }]}>
+            <View style={styles.curTop}>
+              <Text style={[styles.curN, { color: st.c }]}>{c.number}</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.curL, { color: st.c }]}>{st.t}</Text>
+                <Text style={styles.line}>
+                  {sourceIcon(c.source)} {qServiceLabel(c.service)}
+                  {c.name ? ` · ${c.name}` : ''}
+                </Text>
+                {!!c.note && <Text style={styles.note}>📝 {c.note}</Text>}
+                {!!c.phone && (
+                  <Pressable onPress={() => Linking.openURL(`tel:${c.phone}`).catch(() => {})} accessibilityRole="link">
+                    <Text style={styles.phone}>📞 {c.phone}</Text>
+                  </Pressable>
+                )}
+              </View>
+            </View>
+            <View style={styles.row}>
+              {c.status === 'called' && <Button title="Келди — иш башталды" icon="wrench" onPress={() => set(c.id, 'serving')} disabled={busy} style={styles.b2} />}
+              {c.status === 'serving' && <Button title="⏸ Жооп күтөм" variant="outline" onPress={() => set(c.id, 'hold')} disabled={busy} style={styles.b2} />}
+              {c.status === 'hold' && <Button title="▶ Жооп келди — улантуу" onPress={() => set(c.id, 'serving')} disabled={busy} style={styles.b2} />}
+              {c.status !== 'called' && <Button title="✅ Бүттү" onPress={() => set(c.id, 'done')} disabled={busy} style={styles.b2} />}
+              {c.status === 'called' && <Button title="Кайра чакыруу" variant="outline" onPress={() => set(c.id, 'called')} disabled={busy} style={styles.b2} />}
+              {c.status === 'called' && <Button title="Келген жок" variant="outline" onPress={() => set(c.id, 'skipped')} disabled={busy} style={styles.b2} />}
+            </View>
           </View>
-        </View>
-      )}
+        );
+      })}
 
       <Button
-        title={waiting ? (cur ? 'Бүттү · кийинкини чакыруу' : 'Кийинкини чакыруу') : cur ? 'Бүттү' : 'Кезекте эч ким жок'}
+        title={board?.closed ? 'Кезек жабык (уборка)' : full ? `Сизде ${MAX_ACTIVE} кардар — бирөөсүн бүтүрүңүз` : waiting ? 'Кийинкини чакыруу' : 'Кезекте эч ким жок'}
         icon="account-arrow-right"
-        onPress={() => run(async () => (waiting ? callNext(master.branch, master) : cur ? setTicket(cur.id, 'done') : null))}
-        disabled={busy || (!waiting && !cur)}
+        onPress={() => run(() => callNext(master.branch, master))}
+        disabled={busy || !waiting || full || !!board?.closed}
       />
 
       <Text style={styles.line}>
-        Күтүп жатат: <Text style={{ fontWeight: '900' }}>{waiting}</Text>
+        {board?.closed ? 'Эртеңки кезекте' : 'Күтүп жатат'}: <Text style={{ fontWeight: '900' }}>{waiting}</Text>
         {board?.done ? ` · бүгүн бүттү: ${board.done}` : ''}
       </Text>
       {board?.next.map((n) => (
@@ -85,13 +109,12 @@ export function QueueControl({ master }: { master: { id: string; name: string; b
           </Text>
         </View>
       ))}
-      <Text style={styles.muted}>📱 колдонмодон · 🏪 точкадан (офлайн)</Text>
+      <Text style={styles.muted}>📱 колдонмодон · 🏪 точкадан (офлайн). {`Кезек ${board?.closeHour ?? 20}:00дө жабылат, күтүп жаткандар эртеңкиге жылат.`}</Text>
 
-      {/* Телефону жок кардарга номер */}
-      {given !== null && (
+      {given && (
         <View style={styles.given}>
-          <Text style={styles.curL}>Кардарга айтыңыз:</Text>
-          <Text style={styles.curN}>{given}</Text>
+          <Text style={styles.curL}>Кардарга айтыңыз{given.later ? ' (эртеңки кезек)' : ''}:</Text>
+          <Text style={[styles.curN, { color: colors.text }]}>{given.number}</Text>
           <Button title="Жабуу" variant="outline" onPress={() => setGiven(null)} />
         </View>
       )}
@@ -104,21 +127,24 @@ export function QueueControl({ master }: { master: { id: string; name: string; b
             ))}
           </View>
           <TextInput style={styles.in} value={note} onChangeText={setNote} maxLength={120} placeholder="Эмне иш? Мисалы: тормоз иштебейт" placeholderTextColor={colors.muted} accessibilityLabel="Эмне иш" />
-          <TextInput style={styles.in} value={name} onChangeText={setName} maxLength={60} placeholder="Кардардын аты (милдеттүү эмес, экранда көрүнбөйт)" placeholderTextColor={colors.muted} accessibilityLabel="Кардардын аты" />
+          <TextInput style={styles.in} value={phone} onChangeText={setPhone} maxLength={20} keyboardType="phone-pad" placeholder="Телефон: +996 700 123 456" placeholderTextColor={colors.muted} accessibilityLabel="Кардардын телефону" />
+          <TextInput style={styles.in} value={name} onChangeText={setName} maxLength={60} placeholder="Кардардын аты (милдеттүү эмес)" placeholderTextColor={colors.muted} accessibilityLabel="Кардардын аты" />
+          <Text style={styles.muted}>Аты жана телефону экранга чыкпайт.</Text>
           <View style={styles.row}>
             <Button title="Жок" variant="outline" onPress={() => setAdding(false)} style={{ flex: 1 }} />
             <Button
               title="Номер берүү"
               icon="ticket-confirmation"
-              disabled={busy}
+              disabled={busy || (!!phone && !phoneOk(phone))}
               style={{ flex: 2 }}
               onPress={() =>
                 run(async () => {
-                  const r = await addOffline(master.branch, svc, name, note);
-                  setGiven(r.number);
+                  const r = await addOffline(master.branch, svc, name, note, phone);
+                  setGiven({ number: r.number, later: !!board?.closed });
                   setAdding(false);
                   setNote('');
                   setName('');
+                  setPhone('');
                 })
               }
             />
@@ -137,11 +163,15 @@ const styles = StyleSheet.create({
   lbl: { fontWeight: '800', color: colors.text },
   line: { color: colors.text, fontSize: 14 },
   muted: { color: colors.muted, fontSize: 12 },
-  note: { color: colors.text, fontSize: 16, fontWeight: '800', textAlign: 'center' },
+  night: { color: '#1E3A8A', backgroundColor: '#DBEAFE', borderRadius: radius.md, padding: 10, fontWeight: '700' },
+  note: { color: colors.text, fontSize: 15, fontWeight: '800' },
+  phone: { color: colors.primary, fontSize: 15, fontWeight: '800', marginTop: 2 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, width: '100%' },
-  cur: { alignItems: 'center', gap: 6, backgroundColor: '#DCFCE7', borderRadius: radius.md, padding: 12 },
-  curL: { color: colors.muted, fontWeight: '800' },
-  curN: { fontSize: 56, fontWeight: '900', color: colors.success },
+  b2: { flexGrow: 1, flexBasis: '45%' },
+  cur: { gap: 8, borderRadius: radius.md, padding: 12 },
+  curTop: { flexDirection: 'row', gap: 12, alignItems: 'center' },
+  curL: { fontWeight: '900' },
+  curN: { fontSize: 44, fontWeight: '900' },
   wait: { flexDirection: 'row', alignItems: 'center', gap: 8, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 6 },
   wNum: { fontWeight: '900', fontSize: 18, color: colors.primary, minWidth: 44 },
   given: { alignItems: 'center', gap: 4, backgroundColor: '#FEF9C3', borderRadius: radius.md, padding: 12 },

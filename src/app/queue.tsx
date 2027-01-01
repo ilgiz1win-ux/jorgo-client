@@ -5,7 +5,8 @@ import { Button, Card, Chip, Field } from '../components/ui';
 import { colors, radius } from '../config/theme';
 import { useAccount } from '../context/AccountContext';
 import { useContent } from '../context/ContentContext';
-import { beep, cancelTicket, fetchTicket, myTicketId, Q_SERVICES, QService, qServiceLabel, takeTicket, Ticket } from '../lib/queue';
+import { bishkekDay } from '../lib/masterWork';
+import { beep, cancelTicket, fetchTicket, isOpenTicket, myTicketId, phoneOk, Q_SERVICES, QService, qServiceLabel, queueClosedNow, takeTicket, Ticket } from '../lib/queue';
 
 // Тез тандоо: эмне иш керек
 const QUICK: Record<QService, string[]> = {
@@ -36,6 +37,7 @@ function CustomerQueue({ initialBranch }: { initialBranch?: string }) {
   const [service, setService] = useState<QService>('repair');
   const [name, setName] = useState(profile?.fullName ?? '');
   const [note, setNote] = useState('');
+  const [phone, setPhone] = useState(profile?.phone ?? '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const lastStatus = useRef<string | null>(null);
@@ -45,7 +47,7 @@ function CustomerQueue({ initialBranch }: { initialBranch?: string }) {
     if (!id) return setTicket(null);
     const t = await fetchTicket(id).catch(() => null);
     setTicket(t);
-    if (t && t.status === 'called' && lastStatus.current === 'waiting') beep();
+    if (t && (t.status === 'called' || t.status === 'hold') && lastStatus.current !== t.status && lastStatus.current !== null) beep();
     lastStatus.current = t?.status ?? null;
   }, []);
   useEffect(() => {
@@ -58,7 +60,7 @@ function CustomerQueue({ initialBranch }: { initialBranch?: string }) {
     setBusy(true);
     setErr(null);
     try {
-      await takeTicket(branch, service, name, note, { userId: profile?.id, source: 'online' });
+      await takeTicket(branch, service, name, note, phone, { userId: profile?.id, source: 'online' });
       await load();
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Ката');
@@ -67,7 +69,7 @@ function CustomerQueue({ initialBranch }: { initialBranch?: string }) {
   };
 
   if (ticket === undefined) return <ActivityIndicator style={{ marginTop: 40 }} color={colors.primary} />;
-  const active = ticket && (ticket.status === 'waiting' || ticket.status === 'called' || ticket.status === 'serving');
+  const active = ticket && isOpenTicket(ticket.status);
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }}>
@@ -101,8 +103,11 @@ function CustomerQueue({ initialBranch }: { initialBranch?: string }) {
             <Field label="Же өзүңүз жазыңыз" value={note} onChangeText={setNote} maxLength={120} placeholder="Мисалы: арткы тормоз иштебейт" />
             <Text style={styles.muted}>Бул жазуу точкадагы экранда номериңиз менен көрүнөт — атыңызды же телефонуңузду жазбаңыз.</Text>
             <Field label="Атыңыз (милдеттүү эмес)" value={name} onChangeText={setName} maxLength={60} placeholder="Мисалы: Бакыт" />
+            <Field label="Телефон номериңиз" value={phone} onChangeText={setPhone} maxLength={20} keyboardType="phone-pad" placeholder="+996 700 123 456" />
+            <Text style={styles.muted}>Телефонуңузду мастер гана көрөт — кезегиңиз жылса же суроо болсо чалат. Экранга чыкпайт.</Text>
+            {queueClosedNow() && <Text style={styles.night}>🌙 20:00дө точкада уборка башталат — азыр алган номериңиз эртеңки кезекке жазылат.</Text>}
             {!!err && <Text style={{ color: colors.danger, fontWeight: '700' }}>{err}</Text>}
-            <Button title={busy ? '…' : 'Номер алуу'} icon="ticket-confirmation" onPress={take} disabled={busy || !branch} />
+            <Button title={busy ? '…' : 'Номер алуу'} icon="ticket-confirmation" onPress={take} disabled={busy || !branch || !phoneOk(phone)} />
           </Card>
         </>
       )}
@@ -111,7 +116,8 @@ function CustomerQueue({ initialBranch }: { initialBranch?: string }) {
 }
 
 function TicketCard({ t, onCancel }: { t: Ticket; onCancel: () => void }) {
-  const called = t.status === 'called' || t.status === 'serving';
+  const called = t.status === 'called' || t.status === 'serving' || t.status === 'hold';
+  const later = !!t.today && t.day > t.today;
   const [ask, setAsk] = useState(false);
   return (
     <Card style={[styles.ticket, called && { backgroundColor: '#DCFCE7', borderColor: colors.success }]}>
@@ -121,7 +127,11 @@ function TicketCard({ t, onCancel }: { t: Ticket; onCancel: () => void }) {
         📍 {t.branch} · {qServiceLabel(t.service)}
       </Text>
       {!!t.note && <Text style={styles.noteT}>📝 {t.note}</Text>}
-      {t.status === 'serving' ? (
+      {!!t.movedFrom && t.status === 'waiting' && <Text style={styles.night}>🌙 Кечээ {t.closeHour ?? 20}:00дө точка жабылып (уборка), кезегиңиз ушул күнгө жылдырылды. Номериңиз ошол эле.</Text>}
+      {later && t.status === 'waiting' && <Text style={styles.night}>📅 Эртеңки кезек · {t.day}. Точка ачылганда чакырылат.</Text>}
+      {t.status === 'hold' ? (
+        <Text style={[styles.calledT, { color: '#B45309' }]}>⏸ Мастер {t.masterName} сиздин жообуңузду күтүп жатат{'\n'}Точкага келиңиз же мастерге чалыңыз.</Text>
+      ) : t.status === 'serving' ? (
         <Text style={styles.calledT}>🔧 Ишиңиз жасалып жатат{t.masterName ? ` · ${t.masterName}` : ''}</Text>
       ) : called ? (
         <Text style={styles.calledT}>🔔 Кезегиңиз келди!{t.masterName ? `\nМастер ${t.masterName} сизди күтүп жатат` : ''}</Text>
@@ -146,9 +156,10 @@ function TicketCard({ t, onCancel }: { t: Ticket; onCancel: () => void }) {
 
 // Точкадагы планшет (офлайн номер): 1) эмне үчүн 2) эмне иш (тез тандоо же жазуу) 3) номер
 function Kiosk({ branch }: { branch: string }) {
-  const [shown, setShown] = useState<{ number: number; ahead: number; note: string } | null>(null);
+  const [shown, setShown] = useState<{ number: number; ahead: number; note: string; later: boolean } | null>(null);
   const [svc, setSvc] = useState<QService | null>(null);
   const [note, setNote] = useState('');
+  const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
@@ -163,18 +174,20 @@ function Kiosk({ branch }: { branch: string }) {
       setShown(null);
       setSvc(null);
       setNote('');
+      setPhone('');
     }, shown ? 15000 : 60000);
     return () => clearTimeout(t);
-  }, [shown, svc, note]);
+  }, [shown, svc, note, phone]);
   const take = async () => {
     if (!svc) return;
     setBusy(true);
     setErr(null);
     try {
-      const r = await takeTicket(branch, svc, '', note, { remember: false, source: 'offline' });
-      setShown({ number: r.number, ahead: r.ahead, note });
+      const r = await takeTicket(branch, svc, '', note, phone, { remember: false, source: 'offline' });
+      setShown({ number: r.number, ahead: r.ahead, note, later: r.day !== bishkekDay() });
       setSvc(null);
       setNote('');
+      setPhone('');
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Ката');
     }
@@ -188,7 +201,11 @@ function Kiosk({ branch }: { branch: string }) {
           <Text style={styles.kLbl}>Сиздин номериңиз</Text>
           <Text style={styles.kNum}>{shown.number}</Text>
           {!!shown.note && <Text style={styles.kSub}>📝 {shown.note}</Text>}
-          <Text style={styles.kSub}>{shown.ahead === 0 ? 'Сиз кийинкисиз' : `Алдыңызда ${shown.ahead} адам`}</Text>
+          {shown.later ? (
+            <Text style={styles.kSub}>🌙 Эртеңки кезек — точка эртең ачылганда чакырылат</Text>
+          ) : (
+            <Text style={styles.kSub}>{shown.ahead === 0 ? 'Сиз кийинкисиз' : `Алдыңызда ${shown.ahead} адам`}</Text>
+          )}
           <Text style={styles.kHint}>📸 Номериңизди эстеп калыңыз же сүрөткө тартып алыңыз. Экрандан чакырылганын караңыз.</Text>
         </Pressable>
       ) : svc ? (
@@ -201,8 +218,10 @@ function Kiosk({ branch }: { branch: string }) {
               </Pressable>
             ))}
           </View>
-          <TextInput style={styles.kIn} value={note} onChangeText={setNote} maxLength={120} placeholder="Же бул жерге жазыңыз…" placeholderTextColor="#6B7280" />
-          <Pressable style={[styles.kBtn, busy && { opacity: 0.6 }]} disabled={busy} onPress={take} accessibilityRole="button">
+          <TextInput style={styles.kIn} value={note} onChangeText={setNote} maxLength={120} placeholder="Же бул жерге жазыңыз…" placeholderTextColor="#6B7280" accessibilityLabel="Эмне иш" />
+          <Text style={styles.kSub}>📞 Телефон номериңиз (экранга чыкпайт)</Text>
+          <TextInput style={styles.kIn} value={phone} onChangeText={setPhone} maxLength={20} keyboardType="phone-pad" placeholder="+996 700 123 456" placeholderTextColor="#6B7280" accessibilityLabel="Телефон" />
+          <Pressable style={[styles.kBtn, (busy || !phoneOk(phone)) && { opacity: 0.5 }]} disabled={busy || !phoneOk(phone)} onPress={take} accessibilityRole="button">
             <Text style={styles.kBtnT}>🎫 Номер алуу</Text>
           </Pressable>
           <Pressable onPress={() => { setSvc(null); setNote(''); }} accessibilityRole="button">
@@ -214,6 +233,7 @@ function Kiosk({ branch }: { branch: string }) {
         <View style={{ gap: 18, alignItems: 'center', width: '100%', maxWidth: 720 }}>
           <Text style={styles.kTitle}>🎫 Кезек алуу</Text>
           <Text style={styles.kSub}>📍 {branch} · Эмне үчүн келдиңиз?</Text>
+          {queueClosedNow() && <Text style={[styles.kSub, { color: '#FDE68A' }]}>🌙 20:00 — уборка. Азыр алган номер эртеңки кезекке жазылат.</Text>}
           {Q_SERVICES.map((s) => (
             <Pressable key={s.id} style={styles.kBtn} onPress={() => setSvc(s.id)} accessibilityRole="button">
               <Text style={styles.kBtnT}>
@@ -237,6 +257,7 @@ const styles = StyleSheet.create({
   num: { fontSize: 96, fontWeight: '900', color: colors.primary, letterSpacing: 2 },
   tSub: { color: colors.text, fontWeight: '700' },
   ahead: { fontSize: 20, fontWeight: '900', color: colors.text },
+  night: { color: '#1E3A8A', backgroundColor: '#DBEAFE', borderRadius: radius.md, padding: 10, fontWeight: '700', textAlign: 'center' },
   noteT: { fontSize: 16, fontWeight: '700', color: colors.text, textAlign: 'center' },
   calledT: { fontSize: 20, fontWeight: '900', color: colors.success, textAlign: 'center' },
   kiosk: { flex: 1, backgroundColor: '#0B1410', alignItems: 'center', justifyContent: 'center', padding: 24 },
