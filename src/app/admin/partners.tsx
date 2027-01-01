@@ -2,6 +2,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { PartnerPlanSettings } from '../../components/admin/PartnerPlanSettings';
 import { Card } from '../../components/ui';
 import { colors, radius } from '../../config/theme';
 import { fetchPartners, getCommission, partnerDue, PartnerRow, saveCommission } from '../../lib/partnerEarnings';
@@ -57,6 +58,7 @@ export default function AdminPartners() {
         </View>
         {!!msg && <Text style={{ color: msg.includes('✅') ? colors.success : colors.danger, fontWeight: '700' }}>{msg}</Text>}
       </Card>
+      <PartnerPlanSettings />
 
       <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#FFFBEB', borderColor: '#FDE68A', borderWidth: 1 }}>
         <MaterialCommunityIcons name="cash-clock" size={28} color="#B45309" />
