@@ -3,6 +3,7 @@
 --   • Ар бир номерде эмне иш экени жазылат (мисалы «тормоз иштебейт»).
 --   • Кардардын телефону жазылат (экранга чыкпайт, мастер/админ гана көрөт).
 --   • Мастер бир убакта 3 кардарга чейин иштейт: чакырылды → 🔧 жасалып жатат → ⏸ кардардын жообун күтүп жатат → бүттү.
+--   • Кардар оңдотпой алып кетсе — «оңдотпой кетти» (left) жана себеби жазылат.
 --   • 20:00дө кезек жабылат (уборка): күтүп жаткандар эртеңки кезекке ошол эле номери менен жылат,
 --     андан кийин алынган номер эртеңки кезекке жазылат.
 -- Номер ар бир точкада күн сайын 101'ден башталат. 048 жана 052'ден кийин иштетиңиз. Кайра иштетсе зыяны жок.
@@ -29,10 +30,13 @@ alter table public.queue_tickets add column if not exists source text not null d
 alter table public.queue_tickets add column if not exists started_at timestamptz;
 alter table public.queue_tickets add column if not exists phone text not null default '';
 alter table public.queue_tickets add column if not exists moved_from date;
+alter table public.queue_tickets add column if not exists left_reason text not null default '';
+alter table public.queue_tickets drop constraint if exists queue_tickets_left_reason_check;
+alter table public.queue_tickets add constraint queue_tickets_left_reason_check check (char_length(left_reason) <= 120);
 alter table public.queue_tickets drop constraint if exists queue_tickets_phone_check;
 alter table public.queue_tickets add constraint queue_tickets_phone_check check (char_length(phone) <= 20);
 alter table public.queue_tickets drop constraint if exists queue_tickets_status_check;
-alter table public.queue_tickets add constraint queue_tickets_status_check check (status in ('waiting', 'called', 'serving', 'hold', 'done', 'skipped', 'cancelled'));
+alter table public.queue_tickets add constraint queue_tickets_status_check check (status in ('waiting', 'called', 'serving', 'hold', 'done', 'left', 'skipped', 'cancelled'));
 alter table public.queue_tickets drop constraint if exists queue_tickets_note_check;
 alter table public.queue_tickets add constraint queue_tickets_note_check check (char_length(note) <= 120);
 alter table public.queue_tickets drop constraint if exists queue_tickets_source_check;
@@ -234,6 +238,7 @@ begin
                         from (select * from public.queue_tickets where status = 'waiting' and day = d and (b = '' or branch = b)
                                order by number limit 12) w), '[]'::jsonb),
     'done', (select count(*) from public.queue_tickets where status = 'done' and day = public.queue_local_day() and (b = '' or branch = b)),
+    'left', (select count(*) from public.queue_tickets where status = 'left' and day = public.queue_local_day() and (b = '' or branch = b)),
     'closed', public.queue_closed(),
     'closeHour', public.queue_close_hour()
   );
@@ -310,3 +315,24 @@ begin
 end $$;
 revoke all on function public.queue_set(uuid, text) from public, anon;
 grant execute on function public.queue_set(uuid, text) to authenticated;
+
+-- Мастер: кардар оңдотпой алып кетти (себеби менен: кымбат, запчасть жок, ойлонот…)
+create or replace function public.queue_left(p_id uuid, p_reason text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  mid text := public.my_master_id();
+  t public.queue_tickets;
+begin
+  if mid is null and not public.is_office_admin() then raise exception 'forbidden'; end if;
+  select * into t from public.queue_tickets where id = p_id for update;
+  if t.id is null then raise exception 'not_found'; end if;
+  if mid is not null and not public.is_office_admin() and t.master_id is distinct from mid then raise exception 'forbidden'; end if;
+  if t.status not in ('called', 'serving', 'hold') then raise exception 'bad_status'; end if;
+  update public.queue_tickets set status = 'left', left_reason = left(trim(coalesce(p_reason, '')), 120), done_at = now() where id = p_id;
+end $$;
+revoke all on function public.queue_left(uuid, text) from public, anon;
+grant execute on function public.queue_left(uuid, text) to authenticated;

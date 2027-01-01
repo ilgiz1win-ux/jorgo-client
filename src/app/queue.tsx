@@ -79,6 +79,7 @@ function CustomerQueue({ initialBranch }: { initialBranch?: string }) {
       ) : (
         <>
           {ticket && ticket.status === 'done' && <Text style={styles.muted}>✅ {ticket.number}-номериңиз кабыл алынды. Рахмат!</Text>}
+          {ticket && ticket.status === 'left' && <Text style={styles.muted}>🚲 {ticket.number}-номер: велосипедиңизди оңдотпой алып кеттиңиз. Кайра келсеңиз, жаңы номер алыңыз.</Text>}
           <Card style={{ gap: 12 }}>
             <Text style={styles.h}>🎫 Точкада кезек алуу</Text>
             <Text style={styles.muted}>Номер алып, кезегиңиз келгенче иш-милдетиңизди жасай бериңиз. Кезегиңиз жакындаганда колдонмо билдирет.</Text>

@@ -5,7 +5,7 @@ import { supabase } from './supabase';
 // 053: электрондук кезек. Номер ар бир точкада күн сайын 101'ден башталат.
 // 20:00дө кезек жабылат: күтүп жаткандар эртеңкиге ошол эле номери менен жылат.
 export type QService = 'repair' | 'parts' | 'rent' | 'other';
-export type QStatus = 'waiting' | 'called' | 'serving' | 'hold' | 'done' | 'skipped' | 'cancelled';
+export type QStatus = 'waiting' | 'called' | 'serving' | 'hold' | 'done' | 'left' | 'skipped' | 'cancelled';
 // online — колдонмодон; offline — точкадагы планшеттен же мастер кошкон
 export type QSource = 'online' | 'offline';
 export const sourceIcon = (s?: QSource) => (s === 'offline' ? '🏪' : '📱');
@@ -35,14 +35,14 @@ export type Ticket = {
   ahead: number;
 };
 export type QBoardItem = { number: number; service: QService; note: string; source: QSource };
-export type QBoard = { called: (QBoardItem & { masterName: string; calledAt: string; status: 'called' | 'serving' | 'hold' })[]; waiting: number; next: QBoardItem[]; done: number; closed: boolean; closeHour: number };
+export type QBoard = { called: (QBoardItem & { masterName: string; calledAt: string; status: 'called' | 'serving' | 'hold' })[]; waiting: number; next: QBoardItem[]; done: number; left?: number; closed: boolean; closeHour: number };
 export type Called = { id: string; number: number; service: QService; name: string; note: string; source: QSource; status: QStatus; phone: string; calledAt?: string };
 export const MAX_ACTIVE = 3;
 export const ACTIVE: QStatus[] = ['called', 'serving', 'hold'];
 const isOpen = (s: QStatus) => s === 'waiting' || ACTIVE.includes(s);
 export const isOpenTicket = isOpen;
 
-type LT = Ticket & { name: string; phone: string; userId?: string; masterId?: string; createdAt: string };
+type LT = Ticket & { name: string; phone: string; leftReason?: string; doneAt?: string; userId?: string; masterId?: string; createdAt: string };
 const L_Q = 'jorgo.local.queue';
 const L_MY = 'jorgo.queue.my';
 const CLOSE_HOUR = 20;
@@ -174,6 +174,7 @@ export async function fetchQueueBoard(branch: string): Promise<QBoard> {
       waiting: l.filter((t) => t.status === 'waiting' && t.day === d).length,
       next: l.filter((t) => t.status === 'waiting' && t.day === d).sort((a, b) => a.number - b.number).slice(0, 12).map(item),
       done: l.filter((t) => t.status === 'done' && t.day === bishkekDay()).length,
+      left: l.filter((t) => t.status === 'left' && t.day === bishkekDay()).length,
       closed: await localClosed(),
       closeHour: CLOSE_HOUR,
     };
@@ -226,6 +227,34 @@ export async function myActive(masterId: string): Promise<Called[]> {
     .order('called_at', { ascending: true })
     .limit(MAX_ACTIVE + 2);
   return (data ?? []) as Called[];
+}
+
+// Кардар оңдотпой алып кетти
+export const LEFT_REASONS = ['Кымбат болду', 'Запчасть жок', 'Ойлонуп көрөт', 'Көп убакыт кетет', 'Башка жерде жасатат'];
+export async function markLeft(id: string, reason: string): Promise<void> {
+  if (!supabase) {
+    const all = await localAll();
+    return write(L_Q, all.map((t) => (t.id === id && ACTIVE.includes(t.status) ? { ...t, status: 'left' as const, leftReason: reason.trim().slice(0, 120), doneAt: new Date().toISOString() } : t)));
+  }
+  const { error } = await supabase.rpc('queue_left', { p_id: id, p_reason: reason.trim().slice(0, 120) });
+  if (error) fail(error.message);
+}
+export type LeftRow = { id: string; number: number; service: QService; note: string; leftReason: string; phone: string; name: string; doneAt: string };
+// Бүгүн оңдотпой кеткендер (мастер/админ)
+export async function fetchLeftToday(branch: string): Promise<LeftRow[]> {
+  if (!supabase) {
+    return (await localAll())
+      .filter((t) => t.status === 'left' && t.branch === branch && t.day === bishkekDay())
+      .map((t) => ({ id: t.id, number: t.number, service: t.service, note: t.note ?? '', leftReason: t.leftReason ?? '', phone: t.phone ?? '', name: t.name, doneAt: t.doneAt ?? '' }));
+  }
+  const { data } = await supabase
+    .from('queue_tickets')
+    .select('id, number, service, note, leftReason:left_reason, phone, name, doneAt:done_at')
+    .eq('branch', branch)
+    .eq('status', 'left')
+    .eq('day', bishkekDay())
+    .order('done_at', { ascending: false });
+  return (data ?? []) as LeftRow[];
 }
 
 // Мастер / админ: телефону жок же чалган кардарга офлайн номер

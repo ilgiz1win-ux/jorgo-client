@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { colors, radius } from '../../config/theme';
-import { addOffline, Called, callNext, fetchQueueBoard, MAX_ACTIVE, myActive, phoneOk, Q_SERVICES, QBoard, QService, QSet, qServiceLabel, setTicket, sourceIcon } from '../../lib/queue';
+import { addOffline, Called, callNext, fetchLeftToday, fetchQueueBoard, LEFT_REASONS, LeftRow, markLeft, MAX_ACTIVE, myActive, phoneOk, Q_SERVICES, QBoard, QService, QSet, qServiceLabel, setTicket, sourceIcon } from '../../lib/queue';
 import { Button, Card, Chip } from '../ui';
 
 const ST: Record<string, { t: string; bg: string; c: string }> = {
@@ -21,12 +21,16 @@ export function QueueControl({ master }: { master: { id: string; name: string; b
   const [note, setNote] = useState('');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [leaving, setLeaving] = useState<string | null>(null);
+  const [reason, setReason] = useState('');
+  const [left, setLeft] = useState<LeftRow[]>([]);
   const [given, setGiven] = useState<{ number: number; later: boolean } | null>(null);
 
   const load = useCallback(() => {
     if (!master.branch) return;
     fetchQueueBoard(master.branch).then(setBoard).catch((e) => setMsg(e instanceof Error ? e.message : String(e)));
     myActive(master.id).then(setMine).catch(() => {});
+    fetchLeftToday(master.branch).then(setLeft).catch(() => {});
   }, [master.branch, master.id]);
   useEffect(() => {
     load();
@@ -83,7 +87,23 @@ export function QueueControl({ master }: { master: { id: string; name: string; b
               {c.status !== 'called' && <Button title="✅ Бүттү" onPress={() => set(c.id, 'done')} disabled={busy} style={styles.b2} />}
               {c.status === 'called' && <Button title="Кайра чакыруу" variant="outline" onPress={() => set(c.id, 'called')} disabled={busy} style={styles.b2} />}
               {c.status === 'called' && <Button title="Келген жок" variant="outline" onPress={() => set(c.id, 'skipped')} disabled={busy} style={styles.b2} />}
+              {leaving !== c.id && <Button title="🚲 Оңдотпой алып кетти" variant="outline" onPress={() => { setLeaving(c.id); setReason(''); }} disabled={busy} style={styles.b2} />}
             </View>
+            {leaving === c.id && (
+              <View style={styles.leave}>
+                <Text style={styles.lbl}>Эмне үчүн оңдотпой кетти?</Text>
+                <View style={styles.row}>
+                  {LEFT_REASONS.map((r) => (
+                    <Chip key={r} label={r} active={reason === r} onPress={() => setReason(reason === r ? '' : r)} />
+                  ))}
+                </View>
+                <TextInput style={styles.in} value={reason} onChangeText={setReason} maxLength={120} placeholder="Же өзүңүз жазыңыз (мисалы: баасы 3500 сом, ойлонот)" placeholderTextColor={colors.muted} accessibilityLabel="Себеби" />
+                <View style={styles.row}>
+                  <Button title="Жок" variant="outline" onPress={() => setLeaving(null)} style={{ flex: 1 }} />
+                  <Button title="Жазуу" onPress={() => run(async () => { await markLeft(c.id, reason); setLeaving(null); })} disabled={busy || !reason.trim()} style={{ flex: 2 }} />
+                </View>
+              </View>
+            )}
           </View>
         );
       })}
@@ -98,6 +118,7 @@ export function QueueControl({ master }: { master: { id: string; name: string; b
       <Text style={styles.line}>
         {board?.closed ? 'Эртеңки кезекте' : 'Күтүп жатат'}: <Text style={{ fontWeight: '900' }}>{waiting}</Text>
         {board?.done ? ` · бүгүн бүттү: ${board.done}` : ''}
+        {board?.left ? ` · оңдотпой кетти: ${board.left}` : ''}
       </Text>
       {board?.next.map((n) => (
         <View key={n.number} style={styles.wait}>
@@ -110,6 +131,30 @@ export function QueueControl({ master }: { master: { id: string; name: string; b
         </View>
       ))}
       <Text style={styles.muted}>📱 колдонмодон · 🏪 точкадан (офлайн). {`Кезек ${board?.closeHour ?? 20}:00дө жабылат, күтүп жаткандар эртеңкиге жылат.`}</Text>
+
+      {left.length > 0 && (
+        <View style={styles.leftBox}>
+          <Text style={styles.lbl}>🚲 Бүгүн оңдотпой алып кеткендер: {left.length}</Text>
+          {left.map((l) => (
+            <View key={l.id} style={styles.wait}>
+              <Text style={styles.wNum}>{l.number}</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.line}>
+                  {qServiceLabel(l.service)}
+                  {l.note ? ` · ${l.note}` : ''}
+                </Text>
+                <Text style={[styles.line, { color: '#B91C1C', fontWeight: '700' }]}>Себеби: {l.leftReason || '—'}</Text>
+              </View>
+              {!!l.phone && (
+                <Pressable onPress={() => Linking.openURL(`tel:${l.phone}`).catch(() => {})} accessibilityRole="link">
+                  <Text style={styles.phone}>📞 {l.phone}</Text>
+                </Pressable>
+              )}
+            </View>
+          ))}
+          <Text style={styles.muted}>Кийин чалып, кайра чакырса болот.</Text>
+        </View>
+      )}
 
       {given && (
         <View style={styles.given}>
@@ -174,6 +219,8 @@ const styles = StyleSheet.create({
   curN: { fontSize: 44, fontWeight: '900' },
   wait: { flexDirection: 'row', alignItems: 'center', gap: 8, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 6 },
   wNum: { fontWeight: '900', fontSize: 18, color: colors.primary, minWidth: 44 },
+  leave: { gap: 8, backgroundColor: '#fff', borderRadius: radius.md, padding: 10, borderWidth: 1, borderColor: '#FCA5A5' },
+  leftBox: { gap: 6, backgroundColor: '#FEF2F2', borderRadius: radius.md, padding: 10 },
   given: { alignItems: 'center', gap: 4, backgroundColor: '#FEF9C3', borderRadius: radius.md, padding: 12 },
   add: { gap: 8, backgroundColor: colors.bg, borderRadius: radius.md, padding: 10 },
   in: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15, color: colors.text, backgroundColor: '#fff' },
