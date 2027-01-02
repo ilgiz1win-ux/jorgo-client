@@ -106,7 +106,7 @@ export default function BranchScreen() {
     };
   }, []);
 
-  // Товарлардын тактасы: аянтка жараша мамыча/катар — карта болжол менен 0.85 (туурасы/бийиктиги) болсун, сүрөт чоң көрүнсүн
+  // Товарлардын тактасы: аянтка жараша мамыча/катар — карта чарчыга жакын болсун, сүрөт чоң көрүнсүн
   const [showSize, setShowSize] = useState<{ w: number; h: number } | null>(null);
   const grid = useMemo(() => {
     const w = showSize?.w ?? width * 0.66;
@@ -124,8 +124,8 @@ export default function BranchScreen() {
     for (const o of opts) {
       const cw = w / o.cols;
       const ch = h / o.rows;
-      if (cw < 150 || ch < 190) continue;
-      const d = Math.abs(Math.log(cw / ch / 0.85));
+      if (cw < 200 || ch < 200) continue;
+      const d = Math.abs(Math.log(cw / ch / 1.0));
       if (d < score) {
         score = d;
         best = o;
@@ -435,23 +435,25 @@ function ProductsSlide({ s, k, cols }: { s: Extract<Slide, { kind: 'products' }>
                 <View key={p.id} style={[styles.card, { flex: 1, minHeight: 0 }]}>
                   <View style={[styles.pic, { flex: 1 }]}>
                     {p.imageUrl ? (
-                      <Image source={{ uri: p.imageUrl }} style={[StyleSheet.absoluteFill, { margin: 6 * k }]} resizeMode="contain" />
+                      <Image source={{ uri: p.imageUrl }} style={[StyleSheet.absoluteFill, { margin: 2 * k }]} resizeMode="contain" />
                     ) : p.image ? (
-                      <Image source={p.image} style={[StyleSheet.absoluteFill, { margin: 6 * k }]} resizeMode="contain" />
+                      <Image source={p.image} style={[StyleSheet.absoluteFill, { margin: 2 * k }]} resizeMode="contain" />
                     ) : (
                       <MaterialCommunityIcons name={p.icon} size={64 * k} color="#15803D" />
                     )}
                     {sale && <Text style={[styles.sale, { fontSize: 16 * k }]}>−{Math.round((1 - p.price / p.oldPrice!) * 100)}%</Text>}
                   </View>
-                  <View style={[styles.cardInfo, { paddingHorizontal: 12 * k, paddingVertical: 8 * k, gap: 2 * k }]}>
-                    <Text style={[styles.pName, { fontSize: 16 * k, lineHeight: 20 * k }]} numberOfLines={2}>
+                  <View style={[styles.cardInfo, { paddingHorizontal: 10 * k, paddingVertical: 6 * k, gap: 1 }]}>
+                    <Text style={[styles.pName, { fontSize: 14 * k, lineHeight: 17 * k }]} numberOfLines={1}>
                       {p.name}
                     </Text>
-                    <View>
-                      {sale && <Text style={[styles.old, { fontSize: 14 * k }]}>{formatPrice(p.oldPrice!)}</Text>}
-                      <Text style={[styles.price, { fontSize: 26 * k }, sale && { color: '#DC2626' }]} numberOfLines={1}>
-                        {formatPrice(p.price)}
-                      </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 * k }}>
+                      <Text style={[styles.price, { fontSize: 19 * k, flexShrink: 0 }, sale && { color: '#DC2626' }]}>{formatPrice(p.price)}</Text>
+                      {sale && (
+                        <Text style={[styles.old, { fontSize: 12 * k, flexShrink: 1 }]} numberOfLines={1}>
+                          {formatPrice(p.oldPrice!)}
+                        </Text>
+                      )}
                     </View>
                   </View>
                 </View>
