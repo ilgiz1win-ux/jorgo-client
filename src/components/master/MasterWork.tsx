@@ -8,8 +8,12 @@ import { colors, radius } from '../../config/theme';
 import { useContent } from '../../context/ContentContext';
 import { BikeRepair, fetchBikeRepairs } from '../../lib/bikeRepairs';
 import { formatPrice } from '../../lib/format';
+import { ShiftCalendar } from './ShiftCalendar';
+import { DayJobs } from './MasterJobs';
+import { QueueControl } from './QueueControl';
+import { fetchJobs, MasterJob } from '../../lib/masterJobs';
 import type { AdminMaster } from '../../lib/masterLogins';
-import { bishkekDay, fetchMasterPays, fetchPayouts, fetchShifts, hhmm, MasterPay, MasterPayout, MasterShift, payOf, saveMyPay, setMyOutcall, shiftEnd, shiftStart, workOf } from '../../lib/masterWork';
+import { bishkekDay, fetchMasterPays, fetchPayouts, fetchShifts, hhmm, MasterPay, MasterPayout, MasterShift, payOf, shiftsOfDay, saveMyPay, setMyOutcall, shiftEnd, shiftStart, workOf } from '../../lib/masterWork';
 
 const dayMinus = (n: number) => bishkekDay(new Date(Date.now() - n * 86400000));
 
@@ -21,14 +25,18 @@ export function MasterWork({ me, actions, embedded }: { me: AdminMaster | null; 
   const [repairs, setRepairs] = useState<BikeRepair[]>([]);
   const [pay, setPay] = useState<MasterPay | null>(null);
   const [payouts, setPayouts] = useState<MasterPayout[]>([]);
-  const [shift, setShift] = useState<MasterShift | null>(null);
+  const [todayShifts, setTodayShifts] = useState<MasterShift[]>([]);
   const [outcall, setOutcall] = useState(false);
   const [askOutcall, setAskOutcall] = useState(false);
   const [askEnd, setAskEnd] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [showPay, setShowPay] = useState(false);
+  // Ижарадан башка иштер (051): иштин акысы да пайызга кирет
+  const [jobs, setJobs] = useState<MasterJob[]>([]);
 
+  const last = todayShifts[todayShifts.length - 1];
+  const working = !!last && !last.endedAt;
   const mine = me ? masters.find((m) => m.id === me.id) : undefined;
   useEffect(() => {
     if (mine) setOutcall(mine.outcall);
@@ -38,11 +46,12 @@ export function MasterWork({ me, actions, embedded }: { me: AdminMaster | null; 
     if (!me) return;
     setBusy(true);
     try {
-      const [r, p, po, sh] = await Promise.all([fetchBikeRepairs(), fetchMasterPays(), fetchPayouts(me.id), fetchShifts(dayMinus(0), me.id)]);
+      const [r, p, po, sh, jb] = await Promise.all([fetchBikeRepairs(), fetchMasterPays(), fetchPayouts(me.id), fetchShifts(dayMinus(0), me.id), fetchJobs('2000-01-01', me.id)]);
+      setJobs(jb);
       setRepairs(r);
       setPay(payOf(p, me.id));
       setPayouts(po);
-      setShift(sh.find((s) => s.day === bishkekDay()) ?? null);
+      setTodayShifts(shiftsOfDay(sh, bishkekDay()));
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     }
@@ -74,6 +83,16 @@ export function MasterWork({ me, actions, embedded }: { me: AdminMaster | null; 
   const wToday = workOf(repairs.filter((r) => bishkekDay(new Date(r.createdAt)) === today), me, pct);
   const wMonth = workOf(repairs.filter((r) => bishkekDay(new Date(r.createdAt)).startsWith(month)), me, pct);
   const wAll = workOf(repairs, me, pct);
+  // Кошумча иштер: кызмат саны жана пайызы
+  const addJobs = (w: typeof wAll, list: MasterJob[]) => {
+    const sv = list.reduce((s, j) => s + j.servicesSum, 0);
+    w.services += list.filter((j) => j.servicesSum > 0).length;
+    w.servicesSum += sv;
+    w.earned = Math.round((w.servicesSum * pct) / 100);
+  };
+  addJobs(wToday, jobs.filter((j) => j.day === today));
+  addJobs(wMonth, jobs.filter((j) => j.day.startsWith(month)));
+  addJobs(wAll, jobs);
   const paidAll = payouts.reduce((s, p) => s + p.amount, 0);
   const due = Math.max(0, wAll.earned - paidAll);
 
@@ -93,35 +112,40 @@ export function MasterWork({ me, actions, embedded }: { me: AdminMaster | null; 
       )}
       {err && <Text style={{ color: colors.danger }}>{err}</Text>}
 
-      {/* Жумушка чыгуу */}
-      <Card style={[styles.box, { borderColor: shift ? colors.success : colors.primary }]}>
-        {shift ? (
-          <>
-            <Text style={[styles.big, { color: colors.success }]}>✅ Жумушка келдиңиз: {hhmm(shift.startedAt)}</Text>
-            {shift.endedAt ? (
-              <Text style={styles.line}>🏁 Жумуштан кеттиңиз: {hhmm(shift.endedAt)}</Text>
-            ) : askEnd ? (
-              <View style={{ gap: 8 }}>
-                <Text style={styles.line}>Жумуштан кетесизби?</Text>
-                <View style={styles.row}>
-                  <Button title="Жок" variant="outline" onPress={() => setAskEnd(false)} style={{ flex: 1 }} />
-                  <Button title="Ооба, кеттим" icon="exit-run" onPress={() => { setAskEnd(false); act(() => shiftEnd(me.id)); }} style={{ flex: 1 }} />
-                </View>
+      {/* Жумушка чыгуу: бир күндө бир нече жолу келип-кетсе болот */}
+      <Card style={[styles.box, { borderColor: working ? colors.success : colors.primary }]}>
+        {todayShifts.map((s, i) => (
+          <View key={s.id} style={{ gap: 2 }}>
+            <Text style={[i === 0 ? styles.big : styles.line, { color: colors.success, fontWeight: '800' }]}>
+              {i === 0 ? '✅ Жумушка келдиңиз' : '🔁 Кайра келдиңиз'}: {hhmm(s.startedAt)}
+            </Text>
+            {!!s.endedAt && <Text style={styles.line}>🏁 Жумуштан кеттиңиз: {hhmm(s.endedAt)}</Text>}
+          </View>
+        ))}
+        {working ? (
+          askEnd ? (
+            <View style={{ gap: 8 }}>
+              <Text style={styles.line}>Жумуштан кетесизби?</Text>
+              <View style={styles.row}>
+                <Button title="Жок" variant="outline" onPress={() => setAskEnd(false)} style={{ flex: 1 }} />
+                <Button title="Ооба, кеттим" icon="exit-run" onPress={() => { setAskEnd(false); act(() => shiftEnd(me.id)); }} style={{ flex: 1 }} />
               </View>
-            ) : (
-              <Button title="Жумуштан кеттим" icon="exit-run" variant="outline" onPress={() => setAskEnd(true)} disabled={busy} />
-            )}
-          </>
+            </View>
+          ) : (
+            <Button title="Жумуштан кеттим" icon="exit-run" variant="outline" onPress={() => setAskEnd(true)} disabled={busy} />
+          )
         ) : (
           <>
-            <Text style={styles.line}>Жумушка келгенде басыңыз — админге саат канчада келгениңиз көрүнөт.</Text>
+            {todayShifts.length === 0 && <Text style={styles.line}>Жумушка келгенде басыңыз — админге саат канчада келгениңиз көрүнөт.</Text>}
             <Pressable style={[styles.startBtn, busy && { opacity: 0.6 }]} disabled={busy} onPress={() => act(() => shiftStart(me.id, me.branch))} accessibilityRole="button">
               <MaterialCommunityIcons name="account-clock" size={30} color="#fff" />
-              <Text style={styles.startTxt}>Жумушка чыктым</Text>
+              <Text style={styles.startTxt}>{todayShifts.length ? 'Кайра жумушка чыктым' : 'Жумушка чыктым'}</Text>
             </Pressable>
           </>
         )}
       </Card>
+
+      <QueueControl master={{ id: me.id, name: me.name, branch: me.branch }} />
 
       {/* Выезд */}
       <Card style={[styles.box, { borderColor: outcall ? '#2563EB' : colors.border }]}>
@@ -145,6 +169,10 @@ export function MasterWork({ me, actions, embedded }: { me: AdminMaster | null; 
         )}
       </Card>
 
+      <DayJobs masterId={me.id} onChanged={load} />
+
+      <ShiftCalendar masterId={me.id} refreshKey={todayShifts} />
+
       {/* Иш жана акча */}
       <Card style={{ gap: 8 }}>
         <Text style={styles.h}>📊 Менин ишим · пайызым {pct}%</Text>
@@ -154,7 +182,7 @@ export function MasterWork({ me, actions, embedded }: { me: AdminMaster | null; 
           <Cell k="Ушул айда кызмат" v={String(wMonth.services)} />
           <Cell k="Ушул айда тиешелүү" v={formatPrice(wMonth.earned)} strong />
         </View>
-        <Text style={styles.muted}>Тиешелүү = кызматтардын суммасы × {pct}% (запчасть кирбейт)</Text>
+        <Text style={styles.muted}>Тиешелүү = кызматтардын (иштин акысы) суммасы × {pct}% (запчасть кирбейт). Ижарадагы ремонттор жана кошумча иштер кирет.</Text>
         <View style={styles.dueRow}>
           <Text style={styles.line}>Жалпы {formatPrice(wAll.earned)} · алдым {formatPrice(paidAll)}</Text>
           <Text style={{ fontWeight: '900', color: due > 0 ? '#B45309' : colors.success }}>{due > 0 ? `Күтүлүүдө: ${formatPrice(due)}` : 'Баары алынды ✅'}</Text>

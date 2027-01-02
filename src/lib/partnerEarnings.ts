@@ -176,14 +176,21 @@ export const BANKS = [
   { key: 'other', label: '…' },
 ] as const;
 export type BankKey = (typeof BANKS)[number]['key'];
-export type PartnerBank = { bank: BankKey; bankName: string; account: string; holder: string; updatedAt?: string };
+// payMode: 'jorgo' — кардар Jorgo балансынан төлөйт; 'direct' — кардар партнерге түз төлөп, скриншот жөнөтөт (050)
+export type PayMode = 'jorgo' | 'direct';
+export type PartnerBank = { bank: BankKey; bankName: string; account: string; holder: string; updatedAt?: string; payMode?: PayMode; qrUrl?: string };
 export const bankLabel = (b: Pick<PartnerBank, 'bank' | 'bankName'>) => (b.bank === 'other' ? b.bankName.trim() || '—' : BANKS.find((x) => x.key === b.bank)?.label ?? b.bank);
 
 const L_BANK = 'jorgo.local.partnerBank';
 export async function getPartnerBank(ownerId: string): Promise<PartnerBank | null> {
   if (!supabase) return (await read<Record<string, PartnerBank>>(L_BANK, {}))[ownerId] ?? null;
-  const { data } = await supabase.from('partner_bank').select('bank, bank_name, account, holder, updated_at').eq('owner_id', ownerId).maybeSingle();
-  return data ? { bank: data.bank as BankKey, bankName: data.bank_name ?? '', account: data.account ?? '', holder: data.holder ?? '', updatedAt: data.updated_at } : null;
+  const { data, error } = await supabase.from('partner_bank').select('bank, bank_name, account, holder, updated_at, pay_mode, qr_url').eq('owner_id', ownerId).maybeSingle();
+  // 050 иштетиле элек болсо — жаңы мамычаларсыз
+  if (error) {
+    const { data: d } = await supabase.from('partner_bank').select('bank, bank_name, account, holder, updated_at').eq('owner_id', ownerId).maybeSingle();
+    return d ? { bank: d.bank as BankKey, bankName: d.bank_name ?? '', account: d.account ?? '', holder: d.holder ?? '', updatedAt: d.updated_at } : null;
+  }
+  return data ? { bank: data.bank as BankKey, bankName: data.bank_name ?? '', account: data.account ?? '', holder: data.holder ?? '', updatedAt: data.updated_at, payMode: (data.pay_mode as PayMode) ?? 'jorgo', qrUrl: data.qr_url ?? '' } : null;
 }
 // Ката: 'account' (номер туура эмес), 'holder' (аты жок), 'bankName' (башка банктын аты жок)
 export function checkPartnerBank(b: PartnerBank): 'account' | 'holder' | 'bankName' | null {
@@ -195,10 +202,13 @@ export function checkPartnerBank(b: PartnerBank): 'account' | 'holder' | 'bankNa
   return null;
 }
 export async function savePartnerBank(ownerId: string, b: PartnerBank): Promise<void> {
-  const v = { bank: b.bank, bank_name: b.bank === 'other' ? b.bankName.trim().slice(0, 60) : '', account: b.bank === 'cash' ? '' : b.account.trim().slice(0, 40), holder: b.bank === 'cash' ? '' : b.holder.trim().slice(0, 80) };
+  const v: Record<string, string> = { bank: b.bank, bank_name: b.bank === 'other' ? b.bankName.trim().slice(0, 60) : '', account: b.bank === 'cash' ? '' : b.account.trim().slice(0, 40), holder: b.bank === 'cash' ? '' : b.holder.trim().slice(0, 80) };
+  // Накталай болсо түз төлөм болбойт
+  if (b.payMode) v.pay_mode = b.bank === 'cash' ? 'jorgo' : b.payMode;
+  if (b.qrUrl !== undefined) v.qr_url = b.qrUrl;
   if (!supabase) {
     const all = await read<Record<string, PartnerBank>>(L_BANK, {});
-    await write(L_BANK, { ...all, [ownerId]: { bank: v.bank, bankName: v.bank_name, account: v.account, holder: v.holder, updatedAt: new Date().toISOString() } });
+    await write(L_BANK, { ...all, [ownerId]: { bank: v.bank as BankKey, bankName: v.bank_name, account: v.account, holder: v.holder, updatedAt: new Date().toISOString(), payMode: (v.pay_mode as PayMode) ?? all[ownerId]?.payMode ?? 'jorgo', qrUrl: v.qr_url ?? all[ownerId]?.qrUrl ?? '' } });
     return;
   }
   const { error } = await supabase.from('partner_bank').upsert({ owner_id: ownerId, ...v });

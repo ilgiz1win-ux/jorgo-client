@@ -12,6 +12,8 @@ import { getLocationOnce } from '../../lib/rentRequests';
 import { Booking, bookListing, fetchListingBookings, fetchMyBooking, getPlace, googleMapsLink, hasPlace, Place, savePlace, setBookingStatus, twoGisLink } from '../../lib/rentPickup';
 import { Button, Card, Field } from '../ui';
 import { formatPrice } from '../../lib/format';
+import { fetchOwnerPayMode } from '../../lib/partnerPlans';
+import { DirectPayBadge, OwnerPayments, RenterDirectPay } from './DirectPay';
 
 const confirm = (text: string, yes: string, no: string): Promise<boolean> => {
   if (Platform.OS === 'web') return Promise.resolve(typeof window !== 'undefined' && window.confirm(text));
@@ -103,6 +105,11 @@ export function RenterPanel({ listing }: { listing: Listing }) {
   const [place, setPlace] = useState<Place | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  // Ээси «түз төлөм» тандаса — кардар партнерге өзү төлөйт
+  const [direct, setDirect] = useState(false);
+  useEffect(() => {
+    fetchOwnerPayMode(listing.userId).then((m) => setDirect(m === 'direct')).catch(() => {});
+  }, [listing.userId]);
 
   const load = useCallback(async () => {
     if (!profile) return setBooking(null);
@@ -150,7 +157,7 @@ export function RenterPanel({ listing }: { listing: Listing }) {
           <Button title={booking ? t('pk.again') : t('pk.book')} icon="key-variant" onPress={book} />
         )}
         <Text style={styles.muted}>{t('pk.bookSub')}</Text>
-        <Text style={styles.price}>{t('pk.priceInfo', { p: fmtSom(dailyOf(listing)), m: fmtSom(dailyOf(listing) * 7) })}</Text>
+        {direct ? <DirectPayBadge /> : <Text style={styles.price}>{t('pk.priceInfo', { p: fmtSom(dailyOf(listing)), m: fmtSom(dailyOf(listing) * 7) })}</Text>}
         {!!err && <Text style={{ color: colors.danger, fontWeight: '700' }}>{err}</Text>}
         {!!err && err === t('pk.errBal', { m: fmtSom(dailyOf(listing) * 7) }) && <Button title={t('w.title')} icon="wallet-plus" variant="outline" onPress={() => router.push('/wallet')} />}
       </View>
@@ -162,7 +169,7 @@ export function RenterPanel({ listing }: { listing: Listing }) {
       {booking.status === 'taken' ? (
         <>
           <Text style={styles.h}>{t('pk.taken')}</Text>
-          <Text style={{ color: '#14532D', lineHeight: 20 }}>{t('pk.rentStarted', { p: fmtSom(booking.dailyPrice ?? dailyOf(listing)) })}</Text>
+          {booking.payMode !== 'direct' && <Text style={{ color: '#14532D', lineHeight: 20 }}>{t('pk.rentStarted', { p: fmtSom(booking.dailyPrice ?? dailyOf(listing)) })}</Text>}
         </>
       ) : hasPlace(place) ? (
         <Text style={styles.h}>{t('pk.booked')}</Text>
@@ -171,6 +178,7 @@ export function RenterPanel({ listing }: { listing: Listing }) {
       )}
       {hasPlace(place) && <MapButtons place={place} />}
       {contact}
+      {booking.payMode === 'direct' && <RenterDirectPay booking={booking} />}
       {booking.status === 'requested' && (
         <>
           <Text style={{ color: '#14532D', lineHeight: 20 }}>👀 {t('pk.refuseInfo')}</Text>
@@ -328,7 +336,8 @@ export function OwnerPanel({ listing, onChanged, onRenting }: { listing: Listing
                 </Pressable>
               )}
               {!!b.note && <Text style={styles.muted}>«{b.note}»</Text>}
-              {b.status === 'taken' && b.startedAt && (
+              {b.payMode === 'direct' && b.status !== 'refused' && b.status !== 'cancelled' && <OwnerPayments bookingId={b.id} />}
+              {b.status === 'taken' && b.startedAt && b.payMode !== 'direct' && (
                 <Text style={styles.muted}>{t('pk.since', { d: new Date(b.startedAt).toLocaleDateString('ru-RU'), n: String(b.chargedDays), p: formatPrice(b.dailyPrice ?? 0) })}</Text>
               )}
               {b.status === 'taken' && <Button title={t('pk.returned')} variant="outline" onPress={() => act(b.id, 'returned')} />}

@@ -6,6 +6,7 @@ import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ReviewsCarousel, StatsRow } from '../../components/HomeSections';
 import { MyRentalCard } from '../../components/rent/MyRentalCard';
+import { QueueHomeCard } from '../../components/QueueHomeCard';
 import { RateCard } from '../../components/repair/RateCard';
 import { InstallBanner } from '../../components/InstallApp';
 import { ProductGrid } from '../../components/ProductGrid';
@@ -117,6 +118,7 @@ export default function Home() {
       <View style={styles.body}>
         <WebPushPrompt />
         <InstallBanner />
+        <QueueHomeCard />
         <RateCard />
         <MyRentalCard />
         <StatsRow stats={settings.stats} />

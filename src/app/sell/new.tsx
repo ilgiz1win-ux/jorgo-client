@@ -12,6 +12,7 @@ import { useContent } from '../../context/ContentContext';
 import { useT } from '../../i18n';
 import { createListing, DEFAULT_CITY, getListingSettings, ListingSettings, RentPeriod, MAX_PHOTOS, MAX_VIDEO_MB, PickedMedia, pickPhotos, pickVideo, takePhoto, uploadListingMedia } from '../../lib/listings';
 import { hasPlace, Place, savePlace } from '../../lib/rentPickup';
+import { fetchPlanStatus, PlanStatus } from '../../lib/partnerPlans';
 import { fmtSom, myBalance } from '../../lib/wallet';
 
 // Жаңы жарыя: сүрөттөр (1–8), видео (милдеттүү эмес), аталышы, баасы, сүрөттөмө, телефон
@@ -48,15 +49,19 @@ function Form() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  // Ижара велосипеддеринин лимити (10 акысыз)
+  const [plan, setPlan] = useState<PlanStatus | null>(null);
 
   useEffect(() => {
     getListingSettings().then(setCfg).catch(() => {});
     myBalance().then(setBalance).catch(() => {});
-  }, []);
+    if (isRent) fetchPlanStatus().then(setPlan).catch(() => {});
+  }, [isRent]);
+  const limitHit = !!plan && plan.used >= plan.limit;
 
   const fee = cfg && !cfg.free ? cfg.fee : 0;
   const priceN = parseInt(price.replace(/\D/g, ''), 10) || 0;
-  const valid = city.trim().length >= 2 && photos.length > 0 && title.trim().length >= 3 && priceN > 0 && phone.replace(/\D/g, '').length >= 9 && (!fee || (balance ?? 0) >= fee) && (!isRent || (hasPlace(place) && gpsOk));
+  const valid = city.trim().length >= 2 && photos.length > 0 && title.trim().length >= 3 && priceN > 0 && phone.replace(/\D/g, '').length >= 9 && (!fee || (balance ?? 0) >= fee) && (!isRent || (hasPlace(place) && gpsOk && !limitHit));
 
   const addPhotos = async () => {
     setError(null);
@@ -97,7 +102,7 @@ function Form() {
       if (r.ok && isRent) await savePlace(r.id, place).catch(() => {});
       setBusy(null);
       if (r.ok) return setDone(r.status === 'active' ? t('ls.sentActive') : t('ls.sentPending'));
-      setError(r.error === 'gps' ? t('gps.err') : r.error === 'balance' ? t('ls.errBalance') : r.error === 'too_many' ? t('ls.errMany') : r.error === 'disabled' ? t('sec.off.sell') : r.error === 'blocked' ? t('checkout.blocked') : r.error === 'login' ? t('acc.loginNeeded') : t('chat.error'));
+      setError(r.error === 'gps' ? t('gps.err') : r.error === 'balance' ? t('ls.errBalance') : r.error === 'too_many' ? t('ls.errMany') : r.error === 'bike_limit' ? 'Акысыз велосипед орундары толду — «Менин эсебим» бөлүмүнөн кошумча орун алыңыз.' : r.error === 'disabled' ? t('sec.off.sell') : r.error === 'blocked' ? t('checkout.blocked') : r.error === 'login' ? t('acc.loginNeeded') : t('chat.error'));
     } catch (e) {
       setBusy(null);
       setError(e instanceof Error && e.message === 'too_big' ? t('ls.errBig') : t('chat.error'));
@@ -130,6 +135,15 @@ function Form() {
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
         <Stack.Screen options={{ title: isRent ? t('pr.newTitle') : t('ls.new') }} />
+        {isRent && plan && (
+          <Card style={[{ gap: 8 }, limitHit && { borderWidth: 1.5, borderColor: '#F59E0B', backgroundColor: '#FFFBEB' }]}>
+            <Text style={{ fontWeight: '800', color: colors.text }}>
+              🚲 Велосипеддериңиз: {plan.used} / {plan.limit} {plan.paidSlots ? `(${plan.freeBikes} акысыз + ${plan.paidSlots} кошумча)` : '(акысыз)'}
+            </Text>
+            {limitHit && <Text style={{ color: colors.text, lineHeight: 20 }}>Орун калган жок. Кошумча велосипед кошуу үчүн орун алыңыз: бирөөнө айына {plan.monthPrice} сом же жылына {plan.yearPrice} сом.</Text>}
+            {limitHit && <Button title="Кошумча орун алуу" icon="plus-circle" onPress={() => router.push('/partner')} />}
+          </Card>
+        )}
         <Card style={{ gap: 10 }}>
           <Text style={styles.h}>{t('ls.photos')}</Text>
           <View style={styles.thumbs}>

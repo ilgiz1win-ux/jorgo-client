@@ -9,10 +9,10 @@ import { localBalanceOf, localUserId, localWalletAdd } from './wallet';
 
 export type Place = { address: string; lat?: number; lng?: number };
 export type BookingStatus = 'requested' | 'taken' | 'returned' | 'refused' | 'cancelled';
-export type Booking = { id: string; listingId: string; userId: string; ownerId: string; customerName: string; customerPhone: string; status: BookingStatus; note: string; createdAt: string; dailyPrice?: number; startedAt?: string; chargedDays: number; returnedAt?: string };
+export type Booking = { id: string; listingId: string; userId: string; ownerId: string; customerName: string; customerPhone: string; status: BookingStatus; note: string; createdAt: string; dailyPrice?: number; startedAt?: string; chargedDays: number; returnedAt?: string; payMode: 'jorgo' | 'direct' };
 
-type BRow = { id: string; listing_id: string; user_id: string; owner_id: string; customer_name: string; customer_phone: string; status: BookingStatus; note: string; created_at: string; daily_price?: number | null; started_at?: string | null; charged_days?: number; returned_at?: string | null };
-const fromRow = (r: BRow): Booking => ({ id: r.id, listingId: r.listing_id, userId: r.user_id, ownerId: r.owner_id, customerName: r.customer_name ?? '', customerPhone: r.customer_phone ?? '', status: r.status, note: r.note ?? '', createdAt: r.created_at, dailyPrice: r.daily_price ?? undefined, startedAt: r.started_at ?? undefined, chargedDays: r.charged_days ?? 0, returnedAt: r.returned_at ?? undefined });
+type BRow = { id: string; listing_id: string; user_id: string; owner_id: string; customer_name: string; customer_phone: string; status: BookingStatus; note: string; created_at: string; daily_price?: number | null; started_at?: string | null; charged_days?: number; returned_at?: string | null; pay_mode?: 'jorgo' | 'direct' };
+const fromRow = (r: BRow): Booking => ({ id: r.id, listingId: r.listing_id, userId: r.user_id, ownerId: r.owner_id, customerName: r.customer_name ?? '', customerPhone: r.customer_phone ?? '', status: r.status, note: r.note ?? '', createdAt: r.created_at, dailyPrice: r.daily_price ?? undefined, startedAt: r.started_at ?? undefined, chargedDays: r.charged_days ?? 0, returnedAt: r.returned_at ?? undefined, payMode: r.pay_mode ?? 'jorgo' });
 
 export const hasPlace = (p: Place | null | undefined): p is Place => !!p && (!!p.address.trim() || p.lat != null);
 
@@ -67,8 +67,10 @@ export async function bookListing(listingId: string, me?: { name: string; phone:
     if (open) return { ok: true, id: open.id };
     const l = await fetchListing(listingId);
     const daily = l ? dailyOf(l) : 0;
-    if (daily > 0 && (await localBalanceOf(uid)) < daily * 7) return { ok: false, error: 'balance' };
-    const b: Booking = { id: newId('bk'), listingId, userId: uid, ownerId: l?.userId ?? '', customerName: me?.name ?? '', customerPhone: me?.phone ?? '', status: 'requested', note: '', createdAt: new Date().toISOString(), dailyPrice: daily, chargedDays: 0 };
+    // Партнер «түз төлөм» тандаса — баланс керек эмес
+    const payMode = (await read<Record<string, { payMode?: 'jorgo' | 'direct' }>>('jorgo.local.partnerBank', {}))[l?.userId ?? '']?.payMode ?? 'jorgo';
+    if (payMode === 'jorgo' && daily > 0 && (await localBalanceOf(uid)) < daily * 7) return { ok: false, error: 'balance' };
+    const b: Booking = { payMode, id: newId('bk'), listingId, userId: uid, ownerId: l?.userId ?? '', customerName: me?.name ?? '', customerPhone: me?.phone ?? '', status: 'requested', note: '', createdAt: new Date().toISOString(), dailyPrice: daily, chargedDays: 0 };
     await write(L_BOOK, [b, ...all]);
     return { ok: true, id: b.id };
   }
@@ -114,7 +116,7 @@ export async function setBookingStatus(id: string, status: 'refused' | 'taken' |
       await write(L_BOOK, all.map((x) => (x.id === id ? { ...x, status, returnedAt: new Date().toISOString() } : x)));
       return;
     }
-    if (status === 'taken' && b.dailyPrice && (await localBalanceOf(b.userId)) < b.dailyPrice) throw new Error('customer_low_balance');
+    if (status === 'taken' && b.payMode !== 'direct' && b.dailyPrice && (await localBalanceOf(b.userId)) < b.dailyPrice) throw new Error('customer_low_balance');
     await write(
       L_BOOK,
       all.map((x) =>
@@ -137,7 +139,7 @@ export const L_EARN = 'jorgo.local.partnerEarnings';
 export const L_COMMISSION = 'jorgo.local.partnerCommission';
 const dayStr = (d: Date) => d.toISOString().slice(0, 10);
 async function localBill(b: Booking, until: Date) {
-  if (!b.startedAt || !b.dailyPrice) return;
+  if (!b.startedAt || !b.dailyPrice || b.payMode === 'direct') return;
   const start = new Date(b.startedAt);
   const days = Math.max(0, Math.floor((Date.UTC(until.getFullYear(), until.getMonth(), until.getDate()) - Date.UTC(start.getFullYear(), start.getMonth(), start.getDate())) / 864e5));
   if (days <= b.chargedDays) return;

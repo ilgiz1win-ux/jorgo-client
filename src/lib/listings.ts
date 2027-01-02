@@ -177,7 +177,7 @@ export async function uploadListingMedia(userId: string, m: PickedMedia): Promis
 }
 
 // ---------- Жарыя берүү ----------
-export type CreateResult = { ok: true; id: string; status: ListingStatus } | { ok: false; error: 'login' | 'gps' | 'balance' | 'blocked' | 'too_many' | 'disabled' | 'error'; message?: string };
+export type CreateResult = { ok: true; id: string; status: ListingStatus } | { ok: false; error: 'login' | 'gps' | 'balance' | 'blocked' | 'too_many' | 'bike_limit' | 'disabled' | 'error'; message?: string };
 
 export async function createListing(input: { title: string; price: number; description: string; phone: string; photos: string[]; video?: string; kind?: ListingKind; period?: RentPeriod; gps?: string; city?: string }): Promise<CreateResult> {
   const kind: ListingKind = input.kind ?? 'sale';
@@ -190,6 +190,12 @@ export async function createListing(input: { title: string; price: number; descr
     if (!uid) return { ok: false, error: 'login' };
     const sec = await fetchSections();
     if (!(kind === 'rent' ? sec.partnerRent.enabled : sec.sell.enabled)) return { ok: false, error: 'disabled' };
+    // Ижара велосипеди: 10 акысыз, андан ашыгы — кошумча орун менен (050)
+    if (kind === 'rent') {
+      const { localBikeLimit } = await import('./partnerPlans');
+      const lim = await localBikeLimit(uid);
+      if (lim.used >= lim.limit) return { ok: false, error: 'bike_limit' };
+    }
     const cfg = await getListingSettings();
     const fee = cfg.free ? 0 : cfg.fee;
     if (fee > 0 && (await localBalanceOf(uid)) < fee) return { ok: false, error: 'balance' };
@@ -219,6 +225,7 @@ export async function createListing(input: { title: string; price: number; descr
     if (/gps_required/.test(m)) return { ok: false, error: 'gps' };
     if (/low_balance/.test(m)) return { ok: false, error: 'balance' };
     if (/blocked/.test(m)) return { ok: false, error: 'blocked' };
+    if (/bike_limit/.test(m)) return { ok: false, error: 'bike_limit' };
     if (/too_many/.test(m)) return { ok: false, error: 'too_many' };
     if (/sell_disabled|rent_partner_disabled/.test(m)) return { ok: false, error: 'disabled' };
     return { ok: false, error: 'error', message: m };
