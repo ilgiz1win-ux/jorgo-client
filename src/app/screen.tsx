@@ -9,6 +9,7 @@ import { useContent } from '../context/ContentContext';
 import type { Product, Promo } from '../data/products';
 import { formatPrice } from '../lib/format';
 import { hhmm } from '../lib/masterWork';
+import { announce, unlockSound } from '../lib/announce';
 import { beep, fetchQueueBoard, QBoard, qServiceLabel, sourceIcon } from '../lib/queue';
 import { BoardMaster, fetchBoard } from '../lib/screen';
 
@@ -152,6 +153,41 @@ export default function BranchScreen() {
   const [queue, setQueue] = useState<QBoard | null>(null);
   const [flash, setFlash] = useState(false);
   const lastCall = useRef<string | null>(null);
+  // Үн: браузер үчүн бир жолу басуу керек. Тандоо эсте калат.
+  const [sound, setSound] = useState(false);
+  const soundRef = useRef(false);
+  soundRef.current = sound;
+  // Бет кайра ачылганда браузер үндү бир басуудан кийин гана уруксат берет
+  const [needTap, setNeedTap] = useState(false);
+  useEffect(() => {
+    AsyncStorage.getItem('jorgo.screen.sound')
+      .then((v) => {
+        if (v !== '1') return;
+        setSound(true);
+        const ua = (typeof navigator !== 'undefined' ? (navigator as { userActivation?: { hasBeenActive: boolean } }).userActivation : undefined);
+        if (!ua?.hasBeenActive) setNeedTap(true);
+      })
+      .catch(() => {});
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const on = () => {
+      unlockSound();
+      setNeedTap(false);
+    };
+    window.addEventListener('pointerdown', on);
+    window.addEventListener('keydown', on);
+    return () => {
+      window.removeEventListener('pointerdown', on);
+      window.removeEventListener('keydown', on);
+    };
+  }, []);
+  const toggleSound = async () => {
+    const on = !sound || needTap;
+    setNeedTap(false);
+    if (on) await unlockSound();
+    setSound(on);
+    AsyncStorage.setItem('jorgo.screen.sound', on ? '1' : '0').catch(() => {});
+    if (on) announce(queue?.called.find((c) => c.status === 'called')?.number ?? 101);
+  };
   useEffect(() => {
     if (!branch) return;
     const load = () =>
@@ -160,7 +196,8 @@ export default function BranchScreen() {
           const c0 = q.called.find((c) => c.status === 'called');
           const top = c0 ? `${c0.number}@${c0.calledAt}` : null;
           if (top && lastCall.current !== null && top !== lastCall.current) {
-            beep();
+            if (soundRef.current && c0) announce(c0.number);
+            else beep();
             setFlash(true);
             setTimeout(() => setFlash(false), 6000);
           }
@@ -218,6 +255,12 @@ export default function BranchScreen() {
           <Text style={[styles.clock, { fontSize: 38 * k }]}>{time}</Text>
           <Text style={[styles.date, { fontSize: 14 * k }]}>{date}</Text>
         </View>
+        {Platform.OS === 'web' && (
+          <Pressable onPress={toggleSound} style={[styles.soundBtn, (!sound || needTap) && styles.soundOff]} accessibilityRole="button" accessibilityLabel={sound ? 'Үндү өчүрүү' : 'Үндү күйгүзүү'}>
+            <MaterialCommunityIcons name={sound && !needTap ? 'volume-high' : 'volume-off'} size={24 * k} color="#fff" />
+            {(!sound || needTap) && <Text style={[styles.soundT, { fontSize: 14 * k }]}>{needTap ? 'Үн үчүн басыңыз' : 'Үндү күйгүзүү'}</Text>}
+          </Pressable>
+        )}
         {Platform.OS === 'web' && !isFull && (
           <Pressable onPress={goFull} style={styles.fullBtn} accessibilityLabel="Толук экран">
             <MaterialCommunityIcons name="fullscreen" size={28 * k} color="#fff" />
@@ -348,28 +391,40 @@ function ProductsSlide({ s, k, wide, cols }: { s: Extract<Slide, { kind: 'produc
       <Text style={[styles.panelH, { fontSize: 24 * k }]}>
         🛒 Баалар {s.pages > 1 ? <Text style={[styles.dim, { fontSize: 16 * k }]}>· {s.page}/{s.pages}</Text> : null}
       </Text>
-      <View style={[styles.grid, { gap: 12 * k }]}>
-        {s.items.map((p) => (
-          <View key={p.id} style={[styles.card, { width: `${100 / cols - 2}%` as `${number}%`, padding: 10 * k, gap: 6 * k }]}>
-            <View style={[styles.pic, { aspectRatio: wide ? 16 / 9 : 4 / 3 }]}>
-              {p.imageUrl ? (
-                <Image source={{ uri: p.imageUrl }} style={StyleSheet.absoluteFill} resizeMode="contain" />
-              ) : p.image ? (
-                <Image source={p.image} style={StyleSheet.absoluteFill} resizeMode="contain" />
-              ) : (
-                <MaterialCommunityIcons name={p.icon} size={64 * k} color="#15803D" />
-              )}
-              {!!p.oldPrice && p.oldPrice > p.price && (
-                <Text style={[styles.sale, { fontSize: 16 * k }]}>−{Math.round((1 - p.price / p.oldPrice) * 100)}%</Text>
-              )}
-            </View>
-            <Text style={[styles.pName, { fontSize: 17 * k }]} numberOfLines={2}>
-              {p.name}
-            </Text>
-            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
-              <Text style={[styles.price, { fontSize: 26 * k }]}>{formatPrice(p.price)}</Text>
-              {!!p.oldPrice && p.oldPrice > p.price && <Text style={[styles.old, { fontSize: 16 * k }]}>{formatPrice(p.oldPrice)}</Text>}
-            </View>
+      {/* Катарлар бийиктикти бөлүшөт: сүрөт калган орунга жараша кичирейет, аты жана баасы дайыма көрүнөт */}
+      <View style={{ flex: 1, gap: 12 * k, minHeight: 0 }}>
+        {Array.from({ length: Math.ceil(s.items.length / cols) }, (_, r) => s.items.slice(r * cols, r * cols + cols)).map((row, r) => (
+          <View key={r} style={{ flex: 1, flexDirection: 'row', gap: 12 * k, minHeight: 0 }}>
+            {row.map((p) => (
+              <View key={p.id} style={[styles.card, { flex: 1, padding: 10 * k, gap: 4 * k, minHeight: 0 }]}>
+                <View style={[styles.pic, { flex: 1, aspectRatio: undefined, minHeight: 40 }]}>
+                  {p.imageUrl ? (
+                    <Image source={{ uri: p.imageUrl }} style={StyleSheet.absoluteFill} resizeMode="contain" />
+                  ) : p.image ? (
+                    <Image source={p.image} style={StyleSheet.absoluteFill} resizeMode="contain" />
+                  ) : (
+                    <MaterialCommunityIcons name={p.icon} size={56 * k} color="#15803D" />
+                  )}
+                  {!!p.oldPrice && p.oldPrice > p.price && (
+                    <Text style={[styles.sale, { fontSize: 16 * k }]}>−{Math.round((1 - p.price / p.oldPrice) * 100)}%</Text>
+                  )}
+                </View>
+                <Text style={[styles.pName, { fontSize: 17 * k }]} numberOfLines={1}>
+                  {p.name}
+                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
+                  <Text style={[styles.price, { fontSize: 26 * k, flexShrink: 0 }]}>{formatPrice(p.price)}</Text>
+                  {!!p.oldPrice && p.oldPrice > p.price && (
+                    <Text style={[styles.old, { fontSize: 16 * k, flexShrink: 1 }]} numberOfLines={1}>
+                      {formatPrice(p.oldPrice)}
+                    </Text>
+                  )}
+                </View>
+              </View>
+            ))}
+            {Array.from({ length: cols - row.length }, (_, i) => (
+              <View key={'e' + i} style={{ flex: 1 }} />
+            ))}
           </View>
         ))}
       </View>
@@ -384,6 +439,9 @@ const styles = StyleSheet.create({
   branch: { color: '#BBF7D0', fontWeight: '700' },
   clock: { color: '#fff', fontWeight: '900', fontVariant: ['tabular-nums'] },
   date: { color: '#BBF7D0', fontWeight: '600' },
+  soundBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, padding: 8, borderRadius: 10, opacity: 0.7 },
+  soundOff: { backgroundColor: '#B45309', opacity: 1 },
+  soundT: { color: '#fff', fontWeight: '800' },
   fullBtn: { padding: 6, opacity: 0.6 },
   body: { flex: 1 },
   panel: { backgroundColor: '#111C17', borderRadius: 18, padding: 14, gap: 10, flexShrink: 1 },
