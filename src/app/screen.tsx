@@ -19,7 +19,6 @@ import { BoardMaster, fetchBoard } from '../lib/screen';
 const L_BRANCH = 'jorgo.screen.branch';
 const ALL = '*';
 const SLIDE_MS = 9000;
-const PER_PAGE = 6;
 const WEEKDAYS = ['Жекшемби', 'Дүйшөмбү', 'Шейшемби', 'Шаршемби', 'Бейшемби', 'Жума', 'Ишемби'];
 const MONTHS = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
 const LOGO = require('../../assets/brand/logo.png');
@@ -107,14 +106,43 @@ export default function BranchScreen() {
     };
   }, []);
 
+  // Товарлардын тактасы: аянтка жараша мамыча/катар — карта болжол менен 0.85 (туурасы/бийиктиги) болсун, сүрөт чоң көрүнсүн
+  const [showSize, setShowSize] = useState<{ w: number; h: number } | null>(null);
+  const grid = useMemo(() => {
+    const w = showSize?.w ?? width * 0.66;
+    const h = (showSize?.h ?? height * 0.75) - 60;
+    const opts = [
+      { cols: 4, rows: 2 },
+      { cols: 3, rows: 2 },
+      { cols: 2, rows: 2 },
+      { cols: 4, rows: 1 },
+      { cols: 3, rows: 1 },
+      { cols: 2, rows: 3 },
+    ];
+    let best = opts[1];
+    let score = Infinity;
+    for (const o of opts) {
+      const cw = w / o.cols;
+      const ch = h / o.rows;
+      if (cw < 150 || ch < 190) continue;
+      const d = Math.abs(Math.log(cw / ch / 0.85));
+      if (d < score) {
+        score = d;
+        best = o;
+      }
+    }
+    return best;
+  }, [showSize, width, height]);
+  const perPage = grid.cols * grid.rows;
+
   // Слайддар: акциялар + товарлар (арзандатылгандар алдыда)
   const slides = useMemo<Slide[]>(() => {
     const list = products
       .filter((p) => p.inStock && p.price > 0)
       .sort((a, b) => Number(!!b.oldPrice) - Number(!!a.oldPrice) || Number(!!b.badge || !!b.popular) - Number(!!a.badge || !!a.popular))
-      .slice(0, PER_PAGE * 5);
-    const pages = Math.ceil(list.length / PER_PAGE);
-    const prodSlides: Slide[] = Array.from({ length: pages }, (_, i) => ({ kind: 'products', items: list.slice(i * PER_PAGE, (i + 1) * PER_PAGE), page: i + 1, pages }));
+      .slice(0, perPage * 5);
+    const pages = Math.ceil(list.length / perPage);
+    const prodSlides: Slide[] = Array.from({ length: pages }, (_, i) => ({ kind: 'products', items: list.slice(i * perPage, (i + 1) * perPage), page: i + 1, pages }));
     const promoSlides: Slide[] = promos.filter((p) => p.active).map((p) => ({ kind: 'promo', promo: p }));
     // Акция ↔ товар алмашып көрсөтүлөт
     const out: Slide[] = [];
@@ -123,7 +151,7 @@ export default function BranchScreen() {
       if (prodSlides[i]) out.push(prodSlides[i]);
     }
     return out;
-  }, [products, promos]);
+  }, [products, promos, perPage]);
   const [idx, setIdx] = useState(0);
   const fade = useRef(new Animated.Value(1)).current;
   useEffect(() => {
@@ -268,107 +296,111 @@ export default function BranchScreen() {
         )}
       </View>
 
-      <View style={[styles.body, { flexDirection: wide ? 'row' : 'column', gap: 16 * k, padding: 16 * k }]}>
-        {/* Мастерлер */}
-        <View style={[styles.panel, wide ? { width: '36%' } : { maxHeight: '45%' }]}>
-          <Text style={[styles.panelH, { fontSize: 22 * k }]}>👨‍🔧 Бүгүн жумушта: {working.length}</Text>
-          {err && <Text style={{ color: '#FCA5A5', fontSize: 14 * k }}>{err}</Text>}
-          <ScrollView contentContainerStyle={{ gap: 10 * k }} showsVerticalScrollIndicator={false}>
-            {board === null && !err && <Text style={[styles.dim, { fontSize: 16 * k }]}>Жүктөлүүдө…</Text>}
-            {board?.length === 0 && <Text style={[styles.dim, { fontSize: 16 * k }]}>Бул точкада мастер жок.</Text>}
-            {board?.map((m) => (
-              <View key={m.id} style={[styles.master, { padding: 10 * k, gap: 12 * k }, !m.working && { opacity: 0.55 }]}>
-                <View style={[styles.ava, { width: 64 * k, height: 64 * k, borderRadius: 32 * k, borderColor: m.working ? '#22C55E' : '#4B5563' }]}>
-                  {m.photoUrl ? <Image source={{ uri: m.photoUrl }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : <MaterialCommunityIcons name="account-hard-hat" size={34 * k} color="#A7F3D0" />}
-                </View>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={[styles.mName, { fontSize: 21 * k }]} numberOfLines={1}>
-                    {m.name}
-                  </Text>
-                  {!!m.specialty && (
-                    <Text style={[styles.dim, { fontSize: 13 * k }]} numberOfLines={1}>
-                      {m.specialty}
-                    </Text>
-                  )}
-                  <Text style={[styles.mState, { fontSize: 15 * k, color: m.working ? '#4ADE80' : m.firstIn ? '#FCD34D' : '#9CA3AF' }]}>
-                    {m.working ? `🟢 Жумушта · келди ${hhmm(m.firstIn)}` : m.firstIn ? `⚪ Кетти ${hhmm(m.lastOut)}` : '⏳ Келе элек'}
-                  </Text>
-                </View>
-                {!!m.firstIn && (
-                  <View style={{ alignItems: 'flex-end', gap: 2 }}>
-                    <Text style={[styles.mBig, { fontSize: 20 * k }]}>⏱ {fmtMin(m.minutes)}</Text>
-                    <Text style={[styles.mBig, { fontSize: 20 * k, color: '#93C5FD' }]}>🔧 {m.jobs} иш</Text>
-                  </View>
-                )}
+      <View style={[styles.body, { flexDirection: wide ? 'row' : 'column', gap: 14 * k, padding: 14 * k }]}>
+        {/* Сол тилке: кезек, мастерлер, QR */}
+        <View style={[{ gap: 12 * k, minHeight: 0 }, wide ? { width: '31%' } : { flexShrink: 0 }]}>
+          {queue && (queue.called.length > 0 || queue.waiting > 0 || queue.closed || !!queue.ready?.length) && (
+            <View style={[styles.queue, { padding: 14 * k, gap: 10 * k }, flash && styles.queueFlash]}>
+              <View style={styles.rowBetween}>
+                <Text style={[styles.panelH, { fontSize: 22 * k }]}>🎫 Кезек</Text>
+                <Text style={[styles.qWaitPill, { fontSize: 14 * k, paddingHorizontal: 10 * k, paddingVertical: 4 * k }]}>
+                  {queue.closed ? 'Эртеңки' : 'Күтүп жатат'}: {queue.waiting}
+                </Text>
               </View>
-            ))}
-          </ScrollView>
+              {queue.closed && (
+                <Text style={[styles.qClosed, { fontSize: 15 * k, padding: 8 * k }]}>🧹 {queue.closeHour}:00 — уборка. Күтүп жаткандар эртеңки кезекке ошол эле номери менен жылды.</Text>
+              )}
+              {queue.called.slice(0, 3).map((c) => {
+                const srv = c.status === 'serving';
+                const hold = c.status === 'hold';
+                return (
+                  <View key={c.number} style={[styles.qCall, { paddingHorizontal: 12 * k, paddingVertical: 8 * k, gap: 12 * k }, hold ? styles.qHold : srv ? styles.qServing : styles.qCalled]}>
+                    <Text style={[styles.qNum, { fontSize: 46 * k }]}>{c.number}</Text>
+                    <View style={{ flex: 1, gap: 1 }}>
+                      <Text style={[styles.qState, { fontSize: 12 * k }]}>{hold ? '⏸ ЖООП КҮТҮЛҮҮДӨ' : srv ? '🔧 ЖАСАЛЫП ЖАТАТ' : '🔔 ЧАКЫРЫЛДЫ'}</Text>
+                      <Text style={[styles.qTo, { fontSize: 19 * k }]} numberOfLines={1}>
+                        → {c.masterName}
+                      </Text>
+                      <Text style={[styles.qWork, { fontSize: 14 * k }]} numberOfLines={1}>
+                        {c.note || qServiceLabel(c.service)}
+                      </Text>
+                    </View>
+                  </View>
+                );
+              })}
+              {queue.called.length > 3 && <Text style={[styles.dim, { fontSize: 13 * k }]}>+ дагы {queue.called.length - 3} кардар иштелип жатат</Text>}
+              {queue.next.length > 0 && (
+                <View style={{ gap: 6 * k }}>
+                  <Text style={[styles.dim, { fontSize: 13 * k, fontWeight: '800' }]}>КИЙИНКИЛЕР</Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 * k }}>
+                    {queue.next.slice(0, 8).map((n) => (
+                      <Text key={n.number} style={[styles.qChip, { fontSize: 20 * k, paddingHorizontal: 10 * k, paddingVertical: 3 * k }]}>
+                        {n.number}
+                      </Text>
+                    ))}
+                  </View>
+                </View>
+              )}
+              {!!queue.ready?.length && (
+                <Text style={[styles.qReady, { fontSize: 15 * k, padding: 8 * k }]}>📦 Даяр, алып кетиңиз: {queue.ready.slice(0, 10).join(', ')}</Text>
+              )}
+            </View>
+          )}
+
+          <View style={[styles.panel, { padding: 12 * k, gap: 8 * k }, wide ? { flex: 1, minHeight: 0 } : null]}>
+            <Text style={[styles.panelH, { fontSize: 18 * k }]}>👨‍🔧 Бүгүн жумушта: {working.length}</Text>
+            {err && <Text style={{ color: '#FCA5A5', fontSize: 13 * k }}>{err}</Text>}
+            <ScrollView contentContainerStyle={{ gap: 8 * k }} showsVerticalScrollIndicator={false} horizontal={!wide}>
+              {board === null && !err && <Text style={[styles.dim, { fontSize: 14 * k }]}>Жүктөлүүдө…</Text>}
+              {board?.length === 0 && <Text style={[styles.dim, { fontSize: 14 * k }]}>Бул точкада мастер жок.</Text>}
+              {board?.map((m) => (
+                <View key={m.id} style={[styles.master, { padding: 8 * k, gap: 10 * k }, !m.working && { opacity: 0.55 }, !wide && { minWidth: 260 * k }]}>
+                  <View style={[styles.ava, { width: 46 * k, height: 46 * k, borderRadius: 23 * k, borderColor: m.working ? '#22C55E' : '#4B5563' }]}>
+                    {m.photoUrl ? <Image source={{ uri: m.photoUrl }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : <MaterialCommunityIcons name="account-hard-hat" size={26 * k} color="#A7F3D0" />}
+                  </View>
+                  <View style={{ flex: 1, gap: 1 }}>
+                    <Text style={[styles.mName, { fontSize: 17 * k }]} numberOfLines={1}>
+                      {m.name}
+                    </Text>
+                    <Text style={[styles.mState, { fontSize: 13 * k, color: m.working ? '#4ADE80' : m.firstIn ? '#FCD34D' : '#9CA3AF' }]} numberOfLines={1}>
+                      {m.working ? `● Жумушта · ${hhmm(m.firstIn)}төн бери` : m.firstIn ? `Кетти ${hhmm(m.lastOut)}` : 'Келе элек'}
+                    </Text>
+                  </View>
+                  {!!m.firstIn && (
+                    <View style={{ alignItems: 'flex-end' }}>
+                      <Text style={[styles.mBig, { fontSize: 15 * k }]}>{fmtMin(m.minutes)}</Text>
+                      <Text style={[styles.mBig, { fontSize: 13 * k, color: '#93C5FD' }]}>{m.jobs} иш</Text>
+                    </View>
+                  )}
+                </View>
+              ))}
+            </ScrollView>
+          </View>
+
           {qr && wide && (
-            <View style={[styles.qrBox, { padding: 10 * k, gap: 12 * k }]}>
-              <Image source={{ uri: qr }} style={{ width: 110 * k, height: 110 * k, borderRadius: 8 }} />
+            <View style={[styles.qrBox, { padding: 10 * k, gap: 10 * k }]}>
+              <Image source={{ uri: qr }} style={{ width: 84 * k, height: 84 * k, borderRadius: 8 }} />
               <View style={{ flex: 1 }}>
-                <Text style={[styles.qrT, { fontSize: 18 * k }]}>📱 Телефондон заказ бериңиз</Text>
-                <Text style={[styles.dim, { fontSize: 14 * k }]}>QR'ды камера менен окутуңуз · {SHOP.phone}</Text>
+                <Text style={[styles.qrT, { fontSize: 16 * k }]}>📱 Кезек жана заказ телефондон</Text>
+                <Text style={[styles.dim, { fontSize: 13 * k }]}>QR'ды камера менен окутуңуз · {SHOP.phone}</Text>
               </View>
             </View>
           )}
         </View>
 
-        <View style={{ flex: 1, gap: 16 * k }}>
-        {/* Кезек: чакырылган / жасалып жаткан номерлер жана кийинкилер */}
-        {queue && (queue.called.length > 0 || queue.waiting > 0 || queue.closed || !!queue.ready?.length) && (
-          <View style={[styles.queue, { padding: 14 * k, gap: 16 * k }, flash && styles.queueFlash]}>
-            <View style={{ flex: 1, gap: 8 * k }}>
-              <Text style={[styles.dim, { fontSize: 16 * k, fontWeight: '800' }]}>🎫 КЕЗЕК · КАБЫЛ АЛУУДА</Text>
-              {queue.closed && (
-                <Text style={[styles.qClosed, { fontSize: 18 * k, padding: 8 * k }]}>🧹 {queue.closeHour}:00 — уборка. Бүгүнкү кезек жабылды, күтүп жаткандар эртеңки кезекке ошол эле номери менен жылды.</Text>
-              )}
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 * k }}>
-                {queue.called.length === 0 && <Text style={[styles.dim, { fontSize: 20 * k }]}>—</Text>}
-                {queue.called.slice(0, wide ? 4 : 3).map((c) => {
-                  const srv = c.status === 'serving';
-                  const hold = c.status === 'hold';
-                  return (
-                    <View key={c.number} style={[styles.qCall, { padding: 10 * k, gap: 2 * k }, hold ? styles.qHold : srv ? styles.qServing : styles.qCalled]}>
-                      <Text style={[styles.qState, { fontSize: 14 * k }]}>{hold ? '⏸ ЖООП КҮТҮЛҮҮДӨ' : srv ? '🔧 ЖАСАЛЫП ЖАТАТ' : '🔔 ЧАКЫРЫЛДЫ'}</Text>
-                      <Text style={[styles.qNum, { fontSize: 38 * k }]}>
-                        {c.number} <Text style={[styles.qTo, { fontSize: 20 * k }]}>→ {c.masterName}</Text>
-                      </Text>
-                      <Text style={[styles.qWork, { fontSize: 16 * k }]} numberOfLines={1}>
-                        {sourceIcon(c.source)} {c.note || qServiceLabel(c.service)}
-                      </Text>
-                    </View>
-                  );
-                })}
-              </View>
-            </View>
-            <View style={{ width: wide ? '34%' : '40%', gap: 4 * k }}>
-              <Text style={[styles.dim, { fontSize: 15 * k, fontWeight: '800' }]}>{queue.closed ? 'ЭРТЕҢКИ КЕЗЕК' : 'КҮТҮП ЖАТАТ'}: {queue.waiting}</Text>
-              {!!queue.ready?.length && (
-                <Text style={[styles.qReady, { fontSize: 17 * k, padding: 6 * k }]}>📦 Даяр, алып кетиңиз: {queue.ready.slice(0, 8).join(', ')}</Text>
-              )}
-              {queue.next.slice(0, 5).map((n) => (
-                <Text key={n.number} style={[styles.qNextRow, { fontSize: 17 * k }]} numberOfLines={1}>
-                  <Text style={[styles.qNext, { fontSize: 22 * k }]}>{n.number}</Text> {sourceIcon(n.source)} {n.note || qServiceLabel(n.service)}
-                </Text>
-              ))}
-            </View>
-          </View>
-        )}
-        {/* Акциялар жана баалар */}
-        <Animated.View style={[styles.show, { opacity: fade }]}>
+        {/* Оң жак: акциялар жана баалар */}
+        <Animated.View style={[styles.show, { opacity: fade, padding: 14 * k, paddingBottom: 28 * k }]} onLayout={(e) => setShowSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
           {!slide && <Text style={[styles.dim, { fontSize: 20 * k, textAlign: 'center' }]}>Акциялар жана товарлар жүктөлүүдө…</Text>}
           {slide?.kind === 'promo' && <PromoSlide p={slide.promo} k={k} />}
-          {slide?.kind === 'products' && <ProductsSlide s={slide} k={k} wide={wide} cols={width >= 700 ? 3 : 2} />}
+          {slide?.kind === 'products' && <ProductsSlide s={slide} k={k} cols={grid.cols} />}
           {slides.length > 1 && (
             <View style={styles.dots}>
               {slides.map((_, i) => (
-                <View key={i} style={[styles.dot, { width: 10 * k, height: 10 * k, borderRadius: 5 * k }, i === idx % slides.length && { backgroundColor: '#22C55E', width: 26 * k }]} />
+                <View key={i} style={[styles.dot, { width: 9 * k, height: 9 * k, borderRadius: 5 * k }, i === idx % slides.length && { backgroundColor: '#22C55E', width: 24 * k }]} />
               ))}
             </View>
           )}
         </Animated.View>
-        </View>
       </View>
     </View>
   );
@@ -385,43 +417,46 @@ function PromoSlide({ p, k }: { p: Promo; k: number }) {
   );
 }
 
-function ProductsSlide({ s, k, wide, cols }: { s: Extract<Slide, { kind: 'products' }>; k: number; wide: boolean; cols: number }) {
+function ProductsSlide({ s, k, cols }: { s: Extract<Slide, { kind: 'products' }>; k: number; cols: number }) {
+  const rows = Array.from({ length: Math.ceil(s.items.length / cols) }, (_, r) => s.items.slice(r * cols, r * cols + cols));
   return (
     <View style={{ flex: 1, gap: 10 * k }}>
-      <Text style={[styles.panelH, { fontSize: 24 * k }]}>
-        🛒 Баалар {s.pages > 1 ? <Text style={[styles.dim, { fontSize: 16 * k }]}>· {s.page}/{s.pages}</Text> : null}
-      </Text>
-      {/* Катарлар бийиктикти бөлүшөт: сүрөт калган орунга жараша кичирейет, аты жана баасы дайыма көрүнөт */}
+      <View style={styles.rowBetween}>
+        <Text style={[styles.panelH, { fontSize: 24 * k }]}>🛒 Баалар</Text>
+        {s.pages > 1 && <Text style={[styles.dim, { fontSize: 15 * k }]}>{s.page} / {s.pages}</Text>}
+      </View>
+      {/* Катарлар бийиктикти бөлүшөт: сүрөт калган оруну толук алат, аты жана баасы дайыма көрүнөт */}
       <View style={{ flex: 1, gap: 12 * k, minHeight: 0 }}>
-        {Array.from({ length: Math.ceil(s.items.length / cols) }, (_, r) => s.items.slice(r * cols, r * cols + cols)).map((row, r) => (
+        {rows.map((row, r) => (
           <View key={r} style={{ flex: 1, flexDirection: 'row', gap: 12 * k, minHeight: 0 }}>
-            {row.map((p) => (
-              <View key={p.id} style={[styles.card, { flex: 1, padding: 10 * k, gap: 4 * k, minHeight: 0 }]}>
-                <View style={[styles.pic, { flex: 1, aspectRatio: undefined, minHeight: 40 }]}>
-                  {p.imageUrl ? (
-                    <Image source={{ uri: p.imageUrl }} style={StyleSheet.absoluteFill} resizeMode="contain" />
-                  ) : p.image ? (
-                    <Image source={p.image} style={StyleSheet.absoluteFill} resizeMode="contain" />
-                  ) : (
-                    <MaterialCommunityIcons name={p.icon} size={56 * k} color="#15803D" />
-                  )}
-                  {!!p.oldPrice && p.oldPrice > p.price && (
-                    <Text style={[styles.sale, { fontSize: 16 * k }]}>−{Math.round((1 - p.price / p.oldPrice) * 100)}%</Text>
-                  )}
-                </View>
-                <Text style={[styles.pName, { fontSize: 17 * k }]} numberOfLines={1}>
-                  {p.name}
-                </Text>
-                <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
-                  <Text style={[styles.price, { fontSize: 26 * k, flexShrink: 0 }]}>{formatPrice(p.price)}</Text>
-                  {!!p.oldPrice && p.oldPrice > p.price && (
-                    <Text style={[styles.old, { fontSize: 16 * k, flexShrink: 1 }]} numberOfLines={1}>
-                      {formatPrice(p.oldPrice)}
+            {row.map((p) => {
+              const sale = !!p.oldPrice && p.oldPrice > p.price;
+              return (
+                <View key={p.id} style={[styles.card, { flex: 1, minHeight: 0 }]}>
+                  <View style={[styles.pic, { flex: 1 }]}>
+                    {p.imageUrl ? (
+                      <Image source={{ uri: p.imageUrl }} style={[StyleSheet.absoluteFill, { margin: 6 * k }]} resizeMode="contain" />
+                    ) : p.image ? (
+                      <Image source={p.image} style={[StyleSheet.absoluteFill, { margin: 6 * k }]} resizeMode="contain" />
+                    ) : (
+                      <MaterialCommunityIcons name={p.icon} size={64 * k} color="#15803D" />
+                    )}
+                    {sale && <Text style={[styles.sale, { fontSize: 16 * k }]}>−{Math.round((1 - p.price / p.oldPrice!) * 100)}%</Text>}
+                  </View>
+                  <View style={[styles.cardInfo, { paddingHorizontal: 12 * k, paddingVertical: 8 * k, gap: 2 * k }]}>
+                    <Text style={[styles.pName, { fontSize: 16 * k, lineHeight: 20 * k }]} numberOfLines={2}>
+                      {p.name}
                     </Text>
-                  )}
+                    <View>
+                      {sale && <Text style={[styles.old, { fontSize: 14 * k }]}>{formatPrice(p.oldPrice!)}</Text>}
+                      <Text style={[styles.price, { fontSize: 26 * k }, sale && { color: '#DC2626' }]} numberOfLines={1}>
+                        {formatPrice(p.price)}
+                      </Text>
+                    </View>
+                  </View>
                 </View>
-              </View>
-            ))}
+              );
+            })}
             {Array.from({ length: cols - row.length }, (_, i) => (
               <View key={'e' + i} style={{ flex: 1 }} />
             ))}
@@ -454,21 +489,25 @@ const styles = StyleSheet.create({
   mBig: { color: '#fff', fontWeight: '900', fontVariant: ['tabular-nums'] },
   qrBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#1A2821', borderRadius: 14 },
   qrT: { color: '#fff', fontWeight: '900' },
-  show: { flex: 1, backgroundColor: '#111C17', borderRadius: 18, padding: 16, paddingBottom: 34, overflow: 'hidden' },
+  show: { flex: 1, backgroundColor: '#111C17', borderRadius: 18, overflow: 'hidden', minHeight: 0 },
+  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  cardInfo: { backgroundColor: '#fff' },
+  qWaitPill: { color: '#0B1410', backgroundColor: '#FACC15', borderRadius: 999, fontWeight: '900', overflow: 'hidden' },
+  qChip: { color: '#fff', backgroundColor: '#1F2937', borderRadius: 8, fontWeight: '900', overflow: 'hidden', fontVariant: ['tabular-nums'] },
   promo: { flex: 1, borderRadius: 16, alignItems: 'center', justifyContent: 'center', padding: 30, gap: 18, overflow: 'hidden' },
   promoTag: { color: '#fff', fontWeight: '900', backgroundColor: 'rgba(0,0,0,0.25)', borderRadius: 999, overflow: 'hidden' },
   promoTitle: { color: '#fff', fontWeight: '900', textAlign: 'center' },
   promoText: { color: '#fff', fontWeight: '700', textAlign: 'center', opacity: 0.95 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', alignContent: 'flex-start', justifyContent: 'space-between' },
-  card: { backgroundColor: '#fff', borderRadius: 14, flexGrow: 0 },
-  pic: { aspectRatio: 4 / 3, backgroundColor: '#F0FDF4', borderRadius: 10, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  card: { backgroundColor: '#fff', borderRadius: 16, overflow: 'hidden' },
+  pic: { backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', minHeight: 60, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
   sale: { position: 'absolute', top: 6, left: 6, backgroundColor: '#DC2626', color: '#fff', fontWeight: '900', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, overflow: 'hidden' },
   pName: { color: '#111827', fontWeight: '800' },
   price: { color: '#15803D', fontWeight: '900' },
   old: { color: '#9CA3AF', textDecorationLine: 'line-through', fontWeight: '700' },
-  queue: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#111C17', borderRadius: 18, borderWidth: 2, borderColor: '#14532D' },
+  queue: { backgroundColor: '#111C17', borderRadius: 18, borderWidth: 2, borderColor: '#14532D' },
   queueFlash: { borderColor: '#FACC15', backgroundColor: '#1F2A10' },
-  qCall: { backgroundColor: '#1A2821', borderRadius: 12, borderWidth: 2, minWidth: 220, flexShrink: 1 },
+  qCall: { flexDirection: 'row', alignItems: 'center', borderRadius: 14, borderWidth: 2 },
   qCalled: { borderColor: '#22C55E', backgroundColor: '#14532D' },
   qReady: { color: '#BBF7D0', backgroundColor: '#14532D', borderRadius: 8, fontWeight: '900' },
   qHold: { borderColor: '#F59E0B', backgroundColor: '#3B2A07' },
