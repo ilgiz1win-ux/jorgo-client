@@ -348,28 +348,40 @@ function ProductsSlide({ s, k, wide, cols }: { s: Extract<Slide, { kind: 'produc
       <Text style={[styles.panelH, { fontSize: 24 * k }]}>
         🛒 Баалар {s.pages > 1 ? <Text style={[styles.dim, { fontSize: 16 * k }]}>· {s.page}/{s.pages}</Text> : null}
       </Text>
-      <View style={[styles.grid, { gap: 12 * k }]}>
-        {s.items.map((p) => (
-          <View key={p.id} style={[styles.card, { width: `${100 / cols - 2}%` as `${number}%`, padding: 10 * k, gap: 6 * k }]}>
-            <View style={[styles.pic, { aspectRatio: wide ? 16 / 9 : 4 / 3 }]}>
-              {p.imageUrl ? (
-                <Image source={{ uri: p.imageUrl }} style={StyleSheet.absoluteFill} resizeMode="contain" />
-              ) : p.image ? (
-                <Image source={p.image} style={StyleSheet.absoluteFill} resizeMode="contain" />
-              ) : (
-                <MaterialCommunityIcons name={p.icon} size={64 * k} color="#15803D" />
-              )}
-              {!!p.oldPrice && p.oldPrice > p.price && (
-                <Text style={[styles.sale, { fontSize: 16 * k }]}>−{Math.round((1 - p.price / p.oldPrice) * 100)}%</Text>
-              )}
-            </View>
-            <Text style={[styles.pName, { fontSize: 17 * k }]} numberOfLines={2}>
-              {p.name}
-            </Text>
-            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
-              <Text style={[styles.price, { fontSize: 26 * k }]}>{formatPrice(p.price)}</Text>
-              {!!p.oldPrice && p.oldPrice > p.price && <Text style={[styles.old, { fontSize: 16 * k }]}>{formatPrice(p.oldPrice)}</Text>}
-            </View>
+      {/* Катарлар бийиктикти бөлүшөт: сүрөт калган орунга жараша кичирейет, аты жана баасы дайыма көрүнөт */}
+      <View style={{ flex: 1, gap: 12 * k, minHeight: 0 }}>
+        {Array.from({ length: Math.ceil(s.items.length / cols) }, (_, r) => s.items.slice(r * cols, r * cols + cols)).map((row, r) => (
+          <View key={r} style={{ flex: 1, flexDirection: 'row', gap: 12 * k, minHeight: 0 }}>
+            {row.map((p) => (
+              <View key={p.id} style={[styles.card, { flex: 1, padding: 10 * k, gap: 4 * k, minHeight: 0 }]}>
+                <View style={[styles.pic, { flex: 1, aspectRatio: undefined, minHeight: 40 }]}>
+                  {p.imageUrl ? (
+                    <Image source={{ uri: p.imageUrl }} style={StyleSheet.absoluteFill} resizeMode="contain" />
+                  ) : p.image ? (
+                    <Image source={p.image} style={StyleSheet.absoluteFill} resizeMode="contain" />
+                  ) : (
+                    <MaterialCommunityIcons name={p.icon} size={56 * k} color="#15803D" />
+                  )}
+                  {!!p.oldPrice && p.oldPrice > p.price && (
+                    <Text style={[styles.sale, { fontSize: 16 * k }]}>−{Math.round((1 - p.price / p.oldPrice) * 100)}%</Text>
+                  )}
+                </View>
+                <Text style={[styles.pName, { fontSize: 17 * k }]} numberOfLines={1}>
+                  {p.name}
+                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
+                  <Text style={[styles.price, { fontSize: 26 * k, flexShrink: 0 }]}>{formatPrice(p.price)}</Text>
+                  {!!p.oldPrice && p.oldPrice > p.price && (
+                    <Text style={[styles.old, { fontSize: 16 * k, flexShrink: 1 }]} numberOfLines={1}>
+                      {formatPrice(p.oldPrice)}
+                    </Text>
+                  )}
+                </View>
+              </View>
+            ))}
+            {Array.from({ length: cols - row.length }, (_, i) => (
+              <View key={'e' + i} style={{ flex: 1 }} />
+            ))}
           </View>
         ))}
       </View>
