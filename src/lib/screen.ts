@@ -18,7 +18,7 @@ export async function fetchBoard(branch: string, masters: Master[]): Promise<Boa
   const today = bishkekDay();
   const [shifts, jobs, repairs] = await Promise.all([fetchShifts(today), fetchJobs(today), fetchBikeRepairs().catch(() => [])]);
   return masters
-    .filter((m) => m.active && (!branch || m.branch === branch))
+    .filter((m) => (m.active || shifts.some((s) => s.masterId === m.id && s.day === today)) && (!branch || m.branch === branch))
     .map((m) => {
       const sh = shifts.filter((s) => s.masterId === m.id && s.day === today);
       const minutes = sh.reduce((s, x) => s + Math.max(0, Math.round(((x.endedAt ? Date.parse(x.endedAt) : Date.now()) - Date.parse(x.startedAt)) / 60000)), 0);
