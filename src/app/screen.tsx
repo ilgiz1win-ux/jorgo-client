@@ -270,6 +270,7 @@ export default function BranchScreen() {
   return (
     <View style={styles.root}>
       <Stack.Screen options={{ headerShown: false, title: 'Jorgo · экран' }} />
+      <Backdrop />
       {/* Жогорку тилке */}
       <View style={[styles.top, { paddingVertical: 10 * k, paddingHorizontal: 20 * k }]}>
         <Image source={LOGO} style={{ width: 56 * k, height: 56 * k }} resizeMode="contain" />
@@ -406,6 +407,23 @@ export default function BranchScreen() {
   );
 }
 
+// Арткы фон: караңгы жашыл градиент, бурчтарда жумшак жарык тактар жана ачык-жашыл майда чекиттер
+function Backdrop() {
+  const { width, height } = useWindowDimensions();
+  const big = Math.max(width, height);
+  const glow = (size: number, color: string, pos: object) => (
+    <View pointerEvents="none" style={[styles.glow, { width: size, height: size, borderRadius: size / 2, backgroundColor: color }, pos]} />
+  );
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.backdrop]}>
+      {glow(big * 0.75, 'rgba(34,197,94,0.22)', { top: -big * 0.35, right: -big * 0.2 })}
+      {glow(big * 0.6, 'rgba(20,184,166,0.16)', { bottom: -big * 0.3, left: -big * 0.2 })}
+      {glow(big * 0.35, 'rgba(250,204,21,0.07)', { top: height * 0.35, left: width * 0.38 })}
+      {Platform.OS === 'web' && <View style={[StyleSheet.absoluteFill, styles.dotsBg]} />}
+    </View>
+  );
+}
+
 function PromoSlide({ p, k }: { p: Promo; k: number }) {
   return (
     <View style={[styles.promo, { backgroundColor: p.color || '#DC2626' }]}>
@@ -470,8 +488,13 @@ function ProductsSlide({ s, k, cols }: { s: Extract<Slide, { kind: 'products' }>
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#0B1410' },
-  top: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: '#14532D' },
+  root: { flex: 1, backgroundColor: '#06100B', overflow: 'hidden' },
+  backdrop: { overflow: 'hidden' },
+  glow: { position: 'absolute', ...(Platform.OS === 'web' ? ({ filter: 'blur(90px)' } as object) : { opacity: 0.6 }) },
+  dotsBg: (Platform.OS === 'web'
+    ? { backgroundImage: 'radial-gradient(rgba(187,247,208,0.07) 1px, transparent 1.4px)', backgroundSize: '22px 22px' }
+    : {}) as object,
+  top: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: 'rgba(20,83,45,0.82)', borderBottomWidth: 1, borderBottomColor: 'rgba(187,247,208,0.15)' },
   brand: { color: '#fff', fontWeight: '900' },
   branch: { color: '#BBF7D0', fontWeight: '700' },
   clock: { color: '#fff', fontWeight: '900', fontVariant: ['tabular-nums'] },
@@ -481,17 +504,17 @@ const styles = StyleSheet.create({
   soundT: { color: '#fff', fontWeight: '800' },
   fullBtn: { padding: 6, opacity: 0.6 },
   body: { flex: 1 },
-  panel: { backgroundColor: '#111C17', borderRadius: 18, padding: 14, gap: 10, flexShrink: 1 },
+  panel: { backgroundColor: 'rgba(17,28,23,0.72)', borderWidth: 1, borderColor: 'rgba(187,247,208,0.08)', borderRadius: 18, padding: 14, gap: 10, flexShrink: 1 },
   panelH: { color: '#fff', fontWeight: '900' },
   dim: { color: '#9CA3AF' },
-  master: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#1A2821', borderRadius: 14 },
+  master: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(34,52,43,0.7)', borderRadius: 14 },
   ava: { borderWidth: 3, backgroundColor: '#14532D', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   mName: { color: '#fff', fontWeight: '900' },
   mState: { fontWeight: '800' },
   mBig: { color: '#fff', fontWeight: '900', fontVariant: ['tabular-nums'] },
-  qrBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#1A2821', borderRadius: 14 },
+  qrBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(17,28,23,0.72)', borderRadius: 14, borderWidth: 1, borderColor: 'rgba(187,247,208,0.08)' },
   qrT: { color: '#fff', fontWeight: '900' },
-  show: { flex: 1, backgroundColor: '#111C17', borderRadius: 18, overflow: 'hidden', minHeight: 0 },
+  show: { flex: 1, backgroundColor: 'rgba(17,28,23,0.6)', borderWidth: 1, borderColor: 'rgba(187,247,208,0.08)', borderRadius: 18, overflow: 'hidden', minHeight: 0 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   cardInfo: { backgroundColor: '#fff' },
   qWaitPill: { color: '#0B1410', backgroundColor: '#FACC15', borderRadius: 999, fontWeight: '900', overflow: 'hidden' },
@@ -507,7 +530,7 @@ const styles = StyleSheet.create({
   pName: { color: '#111827', fontWeight: '800' },
   price: { color: '#15803D', fontWeight: '900' },
   old: { color: '#9CA3AF', textDecorationLine: 'line-through', fontWeight: '700' },
-  queue: { backgroundColor: '#111C17', borderRadius: 18, borderWidth: 2, borderColor: '#14532D' },
+  queue: { backgroundColor: 'rgba(17,28,23,0.78)', borderRadius: 18, borderWidth: 2, borderColor: '#14532D' },
   queueFlash: { borderColor: '#FACC15', backgroundColor: '#1F2A10' },
   qCall: { flexDirection: 'row', alignItems: 'center', borderRadius: 14, borderWidth: 2 },
   qCalled: { borderColor: '#22C55E', backgroundColor: '#14532D' },
