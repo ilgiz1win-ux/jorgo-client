@@ -3,6 +3,13 @@
 -- мастердин аты, сүрөтү, адистиги, келген / кеткен убактысы жана бүгүнкү иштеринин САНЫ гана.
 -- 049 жана 051'ден кийин иштетиңиз. Кайра иштетсе зыяны жок.
 
+do $$
+begin
+  if to_regclass('public.master_jobs') is null then
+    raise exception 'Адегенде 051_master_jobs.sql файлын иштетиңиз, андан кийин бул файлды (052) кайра иштетиңиз.';
+  end if;
+end $$;
+
 create or replace function public.screen_board(p_branch text)
 returns jsonb
 language sql
