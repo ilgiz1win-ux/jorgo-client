@@ -106,7 +106,7 @@ export default function BranchScreen() {
     };
   }, []);
 
-  // Товарлардын тактасы: аянтка жараша мамыча/катар — карта болжол менен 0.85 (туурасы/бийиктиги) болсун, сүрөт чоң көрүнсүн
+  // Товарлардын тактасы: аянтка жараша мамыча/катар — карта чарчыга жакын болсун, сүрөт чоң көрүнсүн
   const [showSize, setShowSize] = useState<{ w: number; h: number } | null>(null);
   const grid = useMemo(() => {
     const w = showSize?.w ?? width * 0.66;
@@ -124,8 +124,8 @@ export default function BranchScreen() {
     for (const o of opts) {
       const cw = w / o.cols;
       const ch = h / o.rows;
-      if (cw < 150 || ch < 190) continue;
-      const d = Math.abs(Math.log(cw / ch / 0.85));
+      if (cw < 200 || ch < 200) continue;
+      const d = Math.abs(Math.log(cw / ch / 1.0));
       if (d < score) {
         score = d;
         best = o;
@@ -270,6 +270,7 @@ export default function BranchScreen() {
   return (
     <View style={styles.root}>
       <Stack.Screen options={{ headerShown: false, title: 'Jorgo · экран' }} />
+      <Backdrop />
       {/* Жогорку тилке */}
       <View style={[styles.top, { paddingVertical: 10 * k, paddingHorizontal: 20 * k }]}>
         <Image source={LOGO} style={{ width: 56 * k, height: 56 * k }} resizeMode="contain" />
@@ -349,27 +350,27 @@ export default function BranchScreen() {
 
           <View style={[styles.panel, { padding: 12 * k, gap: 8 * k }, wide ? { flex: 1, minHeight: 0 } : null]}>
             <Text style={[styles.panelH, { fontSize: 18 * k }]}>👨‍🔧 Бүгүн жумушта: {working.length}</Text>
-            {err && <Text style={{ color: '#FCA5A5', fontSize: 13 * k }}>{err}</Text>}
+            {err && <Text style={{ color: '#DC2626', fontSize: 13 * k }}>{err}</Text>}
             <ScrollView contentContainerStyle={{ gap: 8 * k }} showsVerticalScrollIndicator={false} horizontal={!wide}>
               {board === null && !err && <Text style={[styles.dim, { fontSize: 14 * k }]}>Жүктөлүүдө…</Text>}
               {board?.length === 0 && <Text style={[styles.dim, { fontSize: 14 * k }]}>Бул точкада мастер жок.</Text>}
               {board?.map((m) => (
                 <View key={m.id} style={[styles.master, { padding: 8 * k, gap: 10 * k }, !m.working && { opacity: 0.55 }, !wide && { minWidth: 260 * k }]}>
-                  <View style={[styles.ava, { width: 46 * k, height: 46 * k, borderRadius: 23 * k, borderColor: m.working ? '#22C55E' : '#4B5563' }]}>
+                  <View style={[styles.ava, { width: 46 * k, height: 46 * k, borderRadius: 23 * k, borderColor: m.working ? '#22C55E' : '#CBD5E1' }]}>
                     {m.photoUrl ? <Image source={{ uri: m.photoUrl }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : <MaterialCommunityIcons name="account-hard-hat" size={26 * k} color="#A7F3D0" />}
                   </View>
                   <View style={{ flex: 1, gap: 1 }}>
                     <Text style={[styles.mName, { fontSize: 17 * k }]} numberOfLines={1}>
                       {m.name}
                     </Text>
-                    <Text style={[styles.mState, { fontSize: 13 * k, color: m.working ? '#4ADE80' : m.firstIn ? '#FCD34D' : '#9CA3AF' }]} numberOfLines={1}>
+                    <Text style={[styles.mState, { fontSize: 13 * k, color: m.working ? '#15803D' : m.firstIn ? '#B45309' : '#6B7280' }]} numberOfLines={1}>
                       {m.working ? `● Жумушта · ${hhmm(m.firstIn)}төн бери` : m.firstIn ? `Кетти ${hhmm(m.lastOut)}` : 'Келе элек'}
                     </Text>
                   </View>
                   {!!m.firstIn && (
                     <View style={{ alignItems: 'flex-end' }}>
                       <Text style={[styles.mBig, { fontSize: 15 * k }]}>{fmtMin(m.minutes)}</Text>
-                      <Text style={[styles.mBig, { fontSize: 13 * k, color: '#93C5FD' }]}>{m.jobs} иш</Text>
+                      <Text style={[styles.mBig, { fontSize: 13 * k, color: '#1D4ED8' }]}>{m.jobs} иш</Text>
                     </View>
                   )}
                 </View>
@@ -406,6 +407,23 @@ export default function BranchScreen() {
   );
 }
 
+// Арткы фон: караңгы жашыл градиент, бурчтарда жумшак жарык тактар жана ачык-жашыл майда чекиттер
+function Backdrop() {
+  const { width, height } = useWindowDimensions();
+  const big = Math.max(width, height);
+  const glow = (size: number, color: string, pos: object) => (
+    <View pointerEvents="none" style={[styles.glow, { width: size, height: size, borderRadius: size / 2, backgroundColor: color }, pos]} />
+  );
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.backdrop]}>
+      {glow(big * 0.75, 'rgba(134,239,172,0.45)', { top: -big * 0.35, right: -big * 0.2 })}
+      {glow(big * 0.6, 'rgba(153,246,228,0.40)', { bottom: -big * 0.3, left: -big * 0.2 })}
+      {glow(big * 0.35, 'rgba(254,240,138,0.30)', { top: height * 0.35, left: width * 0.38 })}
+      {Platform.OS === 'web' && <View style={[StyleSheet.absoluteFill, styles.dotsBg]} />}
+    </View>
+  );
+}
+
 function PromoSlide({ p, k }: { p: Promo; k: number }) {
   return (
     <View style={[styles.promo, { backgroundColor: p.color || '#DC2626' }]}>
@@ -435,23 +453,25 @@ function ProductsSlide({ s, k, cols }: { s: Extract<Slide, { kind: 'products' }>
                 <View key={p.id} style={[styles.card, { flex: 1, minHeight: 0 }]}>
                   <View style={[styles.pic, { flex: 1 }]}>
                     {p.imageUrl ? (
-                      <Image source={{ uri: p.imageUrl }} style={[StyleSheet.absoluteFill, { margin: 6 * k }]} resizeMode="contain" />
+                      <Image source={{ uri: p.imageUrl }} style={[StyleSheet.absoluteFill, { margin: 2 * k }]} resizeMode="contain" />
                     ) : p.image ? (
-                      <Image source={p.image} style={[StyleSheet.absoluteFill, { margin: 6 * k }]} resizeMode="contain" />
+                      <Image source={p.image} style={[StyleSheet.absoluteFill, { margin: 2 * k }]} resizeMode="contain" />
                     ) : (
                       <MaterialCommunityIcons name={p.icon} size={64 * k} color="#15803D" />
                     )}
                     {sale && <Text style={[styles.sale, { fontSize: 16 * k }]}>−{Math.round((1 - p.price / p.oldPrice!) * 100)}%</Text>}
                   </View>
-                  <View style={[styles.cardInfo, { paddingHorizontal: 12 * k, paddingVertical: 8 * k, gap: 2 * k }]}>
-                    <Text style={[styles.pName, { fontSize: 16 * k, lineHeight: 20 * k }]} numberOfLines={2}>
+                  <View style={[styles.cardInfo, { paddingHorizontal: 10 * k, paddingVertical: 6 * k, gap: 1 }]}>
+                    <Text style={[styles.pName, { fontSize: 14 * k, lineHeight: 17 * k }]} numberOfLines={1}>
                       {p.name}
                     </Text>
-                    <View>
-                      {sale && <Text style={[styles.old, { fontSize: 14 * k }]}>{formatPrice(p.oldPrice!)}</Text>}
-                      <Text style={[styles.price, { fontSize: 26 * k }, sale && { color: '#DC2626' }]} numberOfLines={1}>
-                        {formatPrice(p.price)}
-                      </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 * k }}>
+                      <Text style={[styles.price, { fontSize: 19 * k, flexShrink: 0 }, sale && { color: '#DC2626' }]}>{formatPrice(p.price)}</Text>
+                      {sale && (
+                        <Text style={[styles.old, { fontSize: 12 * k, flexShrink: 1 }]} numberOfLines={1}>
+                          {formatPrice(p.oldPrice!)}
+                        </Text>
+                      )}
                     </View>
                   </View>
                 </View>
@@ -467,8 +487,15 @@ function ProductsSlide({ s, k, cols }: { s: Extract<Slide, { kind: 'products' }>
   );
 }
 
+const SHADOW = { shadowColor: '#0F2A1C', shadowOpacity: 0.08, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } };
+
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#0B1410' },
+  root: { flex: 1, backgroundColor: '#F4F7F5', overflow: 'hidden' },
+  backdrop: { overflow: 'hidden' },
+  glow: { position: 'absolute', ...(Platform.OS === 'web' ? ({ filter: 'blur(90px)' } as object) : { opacity: 0.6 }) },
+  dotsBg: (Platform.OS === 'web'
+    ? { backgroundImage: 'radial-gradient(rgba(21,128,61,0.10) 1px, transparent 1.4px)', backgroundSize: '22px 22px' }
+    : {}) as object,
   top: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: '#14532D' },
   brand: { color: '#fff', fontWeight: '900' },
   branch: { color: '#BBF7D0', fontWeight: '700' },
@@ -479,50 +506,50 @@ const styles = StyleSheet.create({
   soundT: { color: '#fff', fontWeight: '800' },
   fullBtn: { padding: 6, opacity: 0.6 },
   body: { flex: 1 },
-  panel: { backgroundColor: '#111C17', borderRadius: 18, padding: 14, gap: 10, flexShrink: 1 },
-  panelH: { color: '#fff', fontWeight: '900' },
-  dim: { color: '#9CA3AF' },
-  master: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#1A2821', borderRadius: 14 },
+  panel: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#E3EBE6', ...SHADOW, borderRadius: 18, padding: 14, gap: 10, flexShrink: 1 },
+  panelH: { color: '#0F2A1C', fontWeight: '900' },
+  dim: { color: '#6B7280' },
+  master: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F0FDF4', borderRadius: 14 },
   ava: { borderWidth: 3, backgroundColor: '#14532D', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  mName: { color: '#fff', fontWeight: '900' },
+  mName: { color: '#0F2A1C', fontWeight: '900' },
   mState: { fontWeight: '800' },
-  mBig: { color: '#fff', fontWeight: '900', fontVariant: ['tabular-nums'] },
-  qrBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#1A2821', borderRadius: 14 },
-  qrT: { color: '#fff', fontWeight: '900' },
-  show: { flex: 1, backgroundColor: '#111C17', borderRadius: 18, overflow: 'hidden', minHeight: 0 },
+  mBig: { color: '#0F2A1C', fontWeight: '900', fontVariant: ['tabular-nums'] },
+  qrBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#E3EBE6', ...SHADOW },
+  qrT: { color: '#0F2A1C', fontWeight: '900' },
+  show: { flex: 1, backgroundColor: 'rgba(255,255,255,0.55)', borderWidth: 1, borderColor: '#E3EBE6', borderRadius: 18, overflow: 'hidden', minHeight: 0 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   cardInfo: { backgroundColor: '#fff' },
   qWaitPill: { color: '#0B1410', backgroundColor: '#FACC15', borderRadius: 999, fontWeight: '900', overflow: 'hidden' },
-  qChip: { color: '#fff', backgroundColor: '#1F2937', borderRadius: 8, fontWeight: '900', overflow: 'hidden', fontVariant: ['tabular-nums'] },
+  qChip: { color: '#0F2A1C', backgroundColor: '#E5E7EB', borderRadius: 8, fontWeight: '900', overflow: 'hidden', fontVariant: ['tabular-nums'] },
   promo: { flex: 1, borderRadius: 16, alignItems: 'center', justifyContent: 'center', padding: 30, gap: 18, overflow: 'hidden' },
   promoTag: { color: '#fff', fontWeight: '900', backgroundColor: 'rgba(0,0,0,0.25)', borderRadius: 999, overflow: 'hidden' },
   promoTitle: { color: '#fff', fontWeight: '900', textAlign: 'center' },
   promoText: { color: '#fff', fontWeight: '700', textAlign: 'center', opacity: 0.95 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', alignContent: 'flex-start', justifyContent: 'space-between' },
-  card: { backgroundColor: '#fff', borderRadius: 16, overflow: 'hidden' },
+  card: { backgroundColor: '#fff', borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: '#E3EBE6', ...SHADOW },
   pic: { backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', minHeight: 60, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
   sale: { position: 'absolute', top: 6, left: 6, backgroundColor: '#DC2626', color: '#fff', fontWeight: '900', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, overflow: 'hidden' },
   pName: { color: '#111827', fontWeight: '800' },
   price: { color: '#15803D', fontWeight: '900' },
   old: { color: '#9CA3AF', textDecorationLine: 'line-through', fontWeight: '700' },
-  queue: { backgroundColor: '#111C17', borderRadius: 18, borderWidth: 2, borderColor: '#14532D' },
-  queueFlash: { borderColor: '#FACC15', backgroundColor: '#1F2A10' },
+  queue: { backgroundColor: '#fff', borderRadius: 18, borderWidth: 2, borderColor: '#86EFAC', ...SHADOW },
+  queueFlash: { borderColor: '#FACC15', backgroundColor: '#FEFCE8' },
   qCall: { flexDirection: 'row', alignItems: 'center', borderRadius: 14, borderWidth: 2 },
   qCalled: { borderColor: '#22C55E', backgroundColor: '#14532D' },
-  qReady: { color: '#BBF7D0', backgroundColor: '#14532D', borderRadius: 8, fontWeight: '900' },
+  qReady: { color: '#14532D', backgroundColor: '#DCFCE7', borderRadius: 8, fontWeight: '900' },
   qHold: { borderColor: '#F59E0B', backgroundColor: '#3B2A07' },
-  qClosed: { color: '#FDE68A', backgroundColor: '#1E293B', borderRadius: 10, fontWeight: '800' },
+  qClosed: { color: '#92400E', backgroundColor: '#FEF3C7', borderRadius: 10, fontWeight: '800' },
   qServing: { borderColor: '#3B82F6', backgroundColor: '#172554' },
   qState: { color: '#E5E7EB', fontWeight: '900', letterSpacing: 0.5 },
   qWork: { color: '#F3F4F6', fontWeight: '700' },
-  qNextRow: { color: '#D1D5DB', fontWeight: '700' },
+  qNextRow: { color: '#374151', fontWeight: '700' },
   qNum: { color: '#fff', fontWeight: '900', fontVariant: ['tabular-nums'] },
   qTo: { color: '#BBF7D0', fontWeight: '800' },
-  qNext: { color: '#fff', fontWeight: '900', fontVariant: ['tabular-nums'] },
+  qNext: { color: '#0F2A1C', fontWeight: '900', fontVariant: ['tabular-nums'] },
   dots: { position: 'absolute', left: 0, right: 0, bottom: 12, flexDirection: 'row', gap: 6, justifyContent: 'center' },
-  dot: { backgroundColor: '#374151' },
+  dot: { backgroundColor: '#CBD5E1' },
   pick: { alignItems: 'center', gap: 14, padding: 30 },
-  pickH: { color: '#fff', fontSize: 26, fontWeight: '900', textAlign: 'center' },
+  pickH: { color: '#0F2A1C', fontSize: 26, fontWeight: '900', textAlign: 'center' },
   pickSub: { color: '#9CA3AF', fontSize: 16, marginBottom: 10 },
   pickBtn: { backgroundColor: '#15803D', borderRadius: 14, paddingVertical: 18, paddingHorizontal: 28, minWidth: 320, alignItems: 'center' },
   pickBtnT: { color: '#fff', fontSize: 20, fontWeight: '800' },
